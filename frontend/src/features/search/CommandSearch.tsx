@@ -7,6 +7,7 @@ import { AsyncState } from '../../components/AsyncState'
 import { GlitchMark } from '../../components/GlitchMark'
 import type { SearchKind, SearchResultItem } from '../../types/search'
 import { MicButton } from '../../voice/MicButton'
+import { bargeInOn } from '../../hooks/useBargeIn'
 import { playText } from '../../voice/tts'
 import { InlineAgentExchange } from './InlineAgentExchange'
 import { useInlineAgentAsk } from './useInlineAgentAsk'
@@ -214,7 +215,7 @@ export function CommandSearch() {
           aria-controls="command-search-results"
           disabled={asking}
         />
-        <MicButton onTranscript={onVoiceTranscript} disabled={asking} />
+        <MicButton onTranscript={onVoiceTranscript} disabled={asking} bargeIn={bargeInOn()} />
         <kbd>Cmd K</kbd>
       </div>
 

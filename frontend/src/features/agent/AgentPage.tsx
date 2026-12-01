@@ -12,15 +12,19 @@ import {
   Pencil,
   SendHorizontal,
   Trash2,
+  Ear,
+  EarOff,
   Volume2,
   VolumeX,
 } from 'lucide-react'
 import { apiErrorMessage } from '../../api/errorMessage'
 import { GlitchMark } from '../../components/GlitchMark'
+import { useBargeIn } from '../../hooks/useBargeIn'
 import { useMobileViewport } from '../../hooks/useMobileViewport'
 import { fireAndForget } from '../../utils/async'
 import { formatRelative } from '../../utils/dates'
 import { MicButton } from '../../voice/MicButton'
+import { MicHold } from '../../voice/MicHold'
 import { playText, stopPlayback } from '../../voice/tts'
 import { ConversationTitleField } from './ConversationTitleField'
 import { ConversationUndoBar } from './ConversationUndoBar'
@@ -96,6 +100,8 @@ export function AgentPage() {
       return !on
     })
   }
+
+  const [bargeIn, toggleBargeIn] = useBargeIn()
 
   // Voice-initiated turns speak the reply (typed turns never do). Playback
   // is started, not awaited — MicButton's hands-free loop waits on
@@ -373,7 +379,28 @@ export function AgentPage() {
                 rows={2}
                 disabled={sending}
               />
-              <MicButton onTranscript={onTranscript} disabled={sending} />
+              {/* Hold the mic to flip spoken replies; a tap still talks. */}
+              <MicHold className="agent-mic" muted={!voiceOutput} onHold={toggleVoiceOutput}>
+                <MicButton onTranscript={onTranscript} disabled={sending} bargeIn={bargeIn} />
+              </MicHold>
+              <button
+                type="button"
+                className="agent-voice-toggle"
+                onClick={toggleBargeIn}
+                aria-pressed={bargeIn}
+                aria-label="Talk over replies"
+                title={
+                  bargeIn
+                    ? 'Talking over a spoken reply stops it'
+                    : 'Spoken replies play to the end'
+                }
+              >
+                {bargeIn ? (
+                  <Ear size={17} aria-hidden="true" />
+                ) : (
+                  <EarOff size={17} aria-hidden="true" />
+                )}
+              </button>
               <button
                 type="button"
                 className="agent-voice-toggle"

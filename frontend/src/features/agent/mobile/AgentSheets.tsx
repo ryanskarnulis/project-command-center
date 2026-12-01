@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, MessageSquarePlus, Pencil, Trash2, Volume2, VolumeX } from 'lucide-react'
+import { Check, Ear, EarOff, MessageSquarePlus, Pencil, Trash2, Volume2, VolumeX } from 'lucide-react'
 import { BottomSheet } from '../../../components/BottomSheet'
 import type { Conversation } from '../../../types/agent'
 import { formatRelative } from '../../../utils/dates'
@@ -139,6 +139,9 @@ interface ActionsSheetProps {
   voiceOutput: boolean
   onRename: () => void
   onToggleVoice: () => void
+  /** Talk over replies (barge-in): a device preference, off by default. */
+  bargeIn: boolean
+  onToggleBargeIn: () => void
   onDelete: () => void
   onClose: () => void
 }
@@ -149,7 +152,7 @@ interface ActionsSheetProps {
  * delete. Reached from the title row for the active conversation, and by
  * long-press from any row in the conversations sheet.
  */
-export function ActionsSheet({ target, busy, voiceOutput, onRename, onToggleVoice, onDelete, onClose }: ActionsSheetProps) {
+export function ActionsSheet({ target, busy, voiceOutput, onRename, onToggleVoice, bargeIn, onToggleBargeIn, onDelete, onClose }: ActionsSheetProps) {
   return (
     <BottomSheet
       className="magent-sheet magent-actions-sheet"
@@ -181,6 +184,19 @@ export function ActionsSheet({ target, busy, voiceOutput, onRename, onToggleVoic
           <span>Spoken replies</span>
           <span className="magent-voice-pill" data-on={voiceOutput}>
             {voiceOutput ? 'On' : 'Off'}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="magent-sheet-action"
+          role="switch"
+          aria-checked={bargeIn}
+          onClick={onToggleBargeIn}
+        >
+          {bargeIn ? <Ear size={17} aria-hidden="true" /> : <EarOff size={17} aria-hidden="true" />}
+          <span>Talk over replies</span>
+          <span className="magent-voice-pill" data-on={bargeIn}>
+            {bargeIn ? 'On' : 'Off'}
           </span>
         </button>
         <button
