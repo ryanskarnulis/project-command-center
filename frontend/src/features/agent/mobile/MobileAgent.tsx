@@ -8,6 +8,8 @@ import type { AgentMessage, Conversation } from '../../../types/agent'
 import { fireAndForget } from '../../../utils/async'
 import { formatRelative } from '../../../utils/dates'
 import { MicButton } from '../../../voice/MicButton'
+import { MicHold } from '../../../voice/MicHold'
+import { useBargeIn } from '../../../hooks/useBargeIn'
 import { playText, stopPlayback } from '../../../voice/tts'
 import { MARKDOWN_COMPONENTS, STOP_FALLBACK } from '../markdown'
 import type { UseConversation } from '../useConversation'
@@ -16,7 +18,6 @@ import { ConversationUndoBar } from '../ConversationUndoBar'
 import { useConversationDelete } from '../useConversationDelete'
 import { ActionsSheet, ConversationsSheet, RenameSheet } from './AgentSheets'
 import { LoadOlderButton } from './LoadOlderButton'
-import { MicLongPress } from './MicLongPress'
 import { MobileTrajectory } from './MobileTrajectory'
 import { formatElapsed, SLOW_RUN_AFTER_S, useElapsedSeconds } from '../useElapsedSeconds'
 
@@ -97,6 +98,8 @@ export function MobileAgent({ activeId, list, thread }: Props) {
       return !on
     })
   }
+
+  const [bargeIn, toggleBargeIn] = useBargeIn()
 
   // Holding the mic flips the same preference (#326). The bar is a brief
   // visual echo; the always-mounted status region is what gets announced.
@@ -368,9 +371,9 @@ export function MobileAgent({ activeId, list, thread }: Props) {
               disabled={sending}
             />
             {draftEmpty && voiceSupported ? (
-              <MicLongPress onLongPress={toggleVoiceByHold} muted={!voiceOutput}>
-                <MicButton onTranscript={onTranscript} disabled={sending} />
-              </MicLongPress>
+              <MicHold className="magent-mic" onHold={toggleVoiceByHold} muted={!voiceOutput}>
+                <MicButton onTranscript={onTranscript} disabled={sending} bargeIn={bargeIn} />
+              </MicHold>
             ) : (
               <button
                 type="submit"
@@ -428,6 +431,8 @@ export function MobileAgent({ activeId, list, thread }: Props) {
             setSheet({ kind: 'rename', target: sheet.target, from: sheet.from })
           }}
           onToggleVoice={toggleVoiceOutput}
+          bargeIn={bargeIn}
+          onToggleBargeIn={toggleBargeIn}
           onDelete={() => fireAndForget(deleteConversation(sheet.target))}
           onClose={() => dismissTo(sheet.from, sheet.target)}
         />
