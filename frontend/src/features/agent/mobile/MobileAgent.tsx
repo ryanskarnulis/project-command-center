@@ -44,7 +44,8 @@ import { formatElapsed, SLOW_RUN_AFTER_S, useElapsedSeconds } from '../useElapse
  *    is a native modal `<dialog>`, whose top layer would sit over the undo bar
  *    and leave it inert for its whole five seconds.
  *  - The composer's mic slot falls back to a disabled send button where the
- *    browser has no MediaRecorder; `MicButton` renders nothing there.
+ *    browser has no MediaRecorder (this page's own gate, so the vendored
+ *    `MicButton`'s greyed "can't record" mic is not shown here).
  */
 
 const COMPOSER_MAX_HEIGHT_PX = 96

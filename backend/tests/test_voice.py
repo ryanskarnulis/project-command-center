@@ -114,7 +114,11 @@ def test_stt_prompt_covers_the_task_vocabulary() -> None:
 def test_speak_forwards_text_and_returns_audio_bytes() -> None:
     server = FakeSpeechServer(audio=b"kokoro-mp3")
     speech = SpeechClient(
-        vocabulary=VOCABULARY, client=server.client(), tts_model="tts-test", tts_voice="af_test"
+        vocabulary=VOCABULARY,
+        client=server.client(),
+        tts_client=server.client(),
+        tts_model="tts-test",
+        tts_voice="af_test",
     )
     assert speech.speak("Task created.") == b"kokoro-mp3"
     (request,) = server.requests
@@ -166,9 +170,21 @@ def test_transcribe_malformed_body_raises_response_error() -> None:
 
 
 def test_speak_upstream_http_error_raises_request_error() -> None:
-    speech = SpeechClient(vocabulary=VOCABULARY, client=FakeSpeechServer(status=503).client())
+    server = FakeSpeechServer(status=503)
+    speech = SpeechClient(vocabulary=VOCABULARY, client=server.client(), tts_client=server.client())
     with pytest.raises(SpeechRequestError):
         speech.speak("Done.")
+
+
+def test_speak_without_a_tts_server_raises_and_sends_nothing() -> None:
+    # speech#12: the STT server must never be sent Kokoro's model and voice.
+    server = FakeSpeechServer()
+    speech = SpeechClient(vocabulary=VOCABULARY, client=server.client())
+    with pytest.raises(SpeechRequestError, match="no TTS server configured"):
+        speech.speak("Done.")
+    assert server.requests == []
+    # Transcription is unaffected.
+    assert speech.transcribe(b"opus-bytes")
 
 
 # --- settings factory ---------------------------------------------------------
@@ -200,7 +216,7 @@ def test_factory_builds_split_clients(monkeypatch: pytest.MonkeyPatch) -> None:
     speech.close()
 
 
-def test_factory_single_backend_without_tts_url(
+def test_factory_without_tts_url_has_no_tts_client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(get_settings(), "speech_base_url", "http://speech:8400/v1")
@@ -219,7 +235,7 @@ def voice_client() -> Generator[TestClient, None, None]:
     """App client with a fake speech backend injected."""
     server = FakeSpeechServer()
     app.dependency_overrides[routes_voice.get_speech_client] = lambda: SpeechClient(
-        vocabulary=VOCABULARY, client=server.client()
+        vocabulary=VOCABULARY, client=server.client(), tts_client=server.client()
     )
     with TestClient(app) as client:
         yield client
@@ -288,12 +304,29 @@ def test_transcribe_upstream_failure_is_502() -> None:
 def test_speak_upstream_failure_is_502() -> None:
     server = FakeSpeechServer(status=503)
     app.dependency_overrides[routes_voice.get_speech_client] = lambda: SpeechClient(
+        vocabulary=VOCABULARY, client=server.client(), tts_client=server.client()
+    )
+    try:
+        with TestClient(app) as client:
+            response = client.post("/api/voice/speak", json={"text": "hi"})
+        assert response.status_code == 502
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_speak_without_a_tts_server_is_502_and_sends_nothing() -> None:
+    # No TTS_BASE_URL: 502 (the browser plays the failure cue), and Kokoro's
+    # model and voice never reach the STT server (speech#12).
+    server = FakeSpeechServer()
+    app.dependency_overrides[routes_voice.get_speech_client] = lambda: SpeechClient(
         vocabulary=VOCABULARY, client=server.client()
     )
     try:
         with TestClient(app) as client:
             response = client.post("/api/voice/speak", json={"text": "hi"})
         assert response.status_code == 502
+        assert "no TTS server configured" in response.json()["detail"]
+        assert server.requests == []
     finally:
         app.dependency_overrides.clear()
 
