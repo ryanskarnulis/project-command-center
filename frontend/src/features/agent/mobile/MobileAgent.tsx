@@ -43,9 +43,10 @@ import { formatElapsed, SLOW_RUN_AFTER_S, useElapsedSeconds } from '../useElapse
  *  - Deleting from inside the conversations sheet closes the sheet. The sheet
  *    is a native modal `<dialog>`, whose top layer would sit over the undo bar
  *    and leave it inert for its whole five seconds.
- *  - The composer's mic slot falls back to a disabled send button where the
- *    browser has no MediaRecorder (this page's own gate, so the vendored
- *    `MicButton`'s greyed "can't record" mic is not shown here).
+ *  - The composer's mic slot shows the vendored `MicButton` whenever the draft
+ *    is empty. Where the browser can't record it renders its own greyed mic,
+ *    which says why on tap (#565); this page has no gate of its own. The hold
+ *    still flips spoken replies there: playback needs no recording.
  */
 
 const COMPOSER_MAX_HEIGHT_PX = 96
@@ -226,9 +227,6 @@ export function MobileAgent({ activeId, list, thread }: Props) {
     }
   }
 
-  const voiceSupported =
-    typeof MediaRecorder !== 'undefined' &&
-    typeof navigator.mediaDevices?.getUserMedia === 'function'
   const draftEmpty = draft.trim() === ''
   const listErrors = [createError, deleteError, listError].filter((m): m is string => m !== null)
 
@@ -371,7 +369,7 @@ export function MobileAgent({ activeId, list, thread }: Props) {
               aria-label="Message the agent"
               disabled={sending}
             />
-            {draftEmpty && voiceSupported ? (
+            {draftEmpty ? (
               <MicHold className="magent-mic" onHold={toggleVoiceByHold} muted={!voiceOutput}>
                 <MicButton onTranscript={onTranscript} disabled={sending} bargeIn={bargeIn} />
               </MicHold>
@@ -395,13 +393,11 @@ export function MobileAgent({ activeId, list, thread }: Props) {
           <span>{voiceNotice}</span>
         </div>
       )}
-      {/* Mounted ahead of any hold (where a mic can exist) so the first
+      {/* Mounted ahead of any hold (the mic is always there) so the first
           announcement is not lost to a freshly inserted live region. */}
-      {voiceSupported && (
-        <p className="visually-hidden" role="status" aria-live="polite">
-          {voiceNotice ?? ''}
-        </p>
-      )}
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {voiceNotice ?? ''}
+      </p>
 
       {sheet?.kind === 'conversations' && (
         <ConversationsSheet

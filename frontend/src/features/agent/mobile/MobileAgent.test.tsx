@@ -40,15 +40,29 @@ vi.mock('../../../api/tasks', () => ({
 }))
 vi.mock('../../../api/projects', () => ({ deleteProject: vi.fn(), restoreProject: vi.fn() }))
 /* The vendored mic is its own module with its own tests; here only whether a
-   tap reaches it matters. Rendered only where MediaRecorder exists (#326). */
+   tap reaches it matters (#326). The unsupported test swaps in the real one,
+   whose greyed state the composer now shows (#565). */
 const micTap = vi.hoisted(() => vi.fn())
-vi.mock('../../../voice/MicButton', () => ({
-  MicButton: () => (
-    <button type="button" className="mic-button mic-idle" aria-label="Start voice conversation" onClick={micTap}>
-      mic
-    </button>
-  ),
-}))
+const realMic = vi.hoisted(() => ({ on: false }))
+vi.mock('../../../voice/MicButton', async () => {
+  const actual = await vi.importActual<typeof import('../../../voice/MicButton')>('../../../voice/MicButton')
+  return {
+    MicButton: (props: React.ComponentProps<typeof actual.MicButton>) =>
+      realMic.on ? (
+        <actual.MicButton {...props} />
+      ) : (
+        <button type="button" className="mic-button mic-idle" aria-label="Start voice conversation" onClick={micTap}>
+          mic
+        </button>
+      ),
+  }
+})
+
+/* The always-mounted visually-hidden voice announcer is also role=status; the
+   page's own status (run progress, undo bar) is the other one. */
+const pageStatuses = () => screen.queryAllByRole('status').filter((el) => !el.classList.contains('visually-hidden'))
+const pageStatus = () => pageStatuses()[0]
+const findPageStatus = async () => waitFor(() => { expect(pageStatuses()).toHaveLength(1); return pageStatuses()[0] })
 
 const mockList = vi.mocked(listConversations)
 const mockCreate = vi.mocked(createConversation)
@@ -234,9 +248,9 @@ describe('AgentPage — mobile handoff (M07f)', () => {
     renderAt('/agent/8')
     await screen.findByText('Two tasks are overdue:')
 
-    // No MediaRecorder in jsdom: the slot falls back to a disabled send.
-    const send = screen.getByRole('button', { name: 'Send message' })
-    expect(send).toBeDisabled()
+    // Empty draft: the mic holds the slot, no send button yet.
+    expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Start voice conversation' })).toBeInTheDocument()
 
     const composer = screen.getByRole('textbox', { name: 'Message the agent' })
     expect(composer).toHaveAttribute('rows', '1')
@@ -246,7 +260,7 @@ describe('AgentPage — mobile handoff (M07f)', () => {
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith(8, 'Split the relaunch epic'))
 
-    const status = screen.getByRole('status')
+    const status = pageStatus()
     expect(status).toHaveTextContent('Working — reading your projects')
     expect(status).toHaveTextContent('0:00')
     expect(status).not.toHaveTextContent('First run today can take a minute')
@@ -260,7 +274,7 @@ describe('AgentPage — mobile handoff (M07f)', () => {
     mockGet.mockResolvedValue({ ...detail, messages: [...detail.messages, user, assistant], message_count: 4 })
     await act(async () => { land({ user_message: user, assistant_message: assistant }) })
     await screen.findByText('Done.')
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(pageStatuses()).toHaveLength(0)
   })
 
   it('offers Stop beside the clock, and shows the truthful cancelled turn when the run lands', async () => {
@@ -273,7 +287,7 @@ describe('AgentPage — mobile handoff (M07f)', () => {
     const composer = screen.getByRole('textbox', { name: 'Message the agent' })
     fireEvent.change(composer, { target: { value: 'Make three tasks' } })
     fireEvent.submit(composer.closest('form')!)
-    const status = await screen.findByRole('status')
+    const status = await findPageStatus()
 
     // Stop sits in the working block, next to the m:ss clock.
     const stop = within(status).getByRole('button', { name: 'Stop' })
@@ -335,7 +349,7 @@ describe('AgentPage — mobile handoff (M07f)', () => {
     mockCancel.mockResolvedValue({ cancel_requested: true })
     renderAt('/agent/8')
 
-    const status = await screen.findByRole('status')
+    const status = await findPageStatus()
     expect(status).toHaveTextContent('Working — reading your projects')
     // One user turn on screen — the thread's, no optimistic repeat.
     expect(screen.getAllByText('Split the relaunch epic')).toHaveLength(1)
@@ -364,10 +378,10 @@ describe('AgentPage — mobile handoff (M07f)', () => {
     const composer = screen.getByRole('textbox', { name: 'Message the agent' })
     fireEvent.change(composer, { target: { value: 'Plan my Thursday' } })
     fireEvent.submit(composer.closest('form')!)
-    await screen.findByRole('status')
+    await findPageStatus()
 
     await act(async () => { await vi.advanceTimersByTimeAsync(6_100) })
-    const status = screen.getByRole('status')
+    const status = pageStatus()
     expect(status).toHaveTextContent('0:06')
     expect(status).toHaveTextContent('First run today can take a minute')
   })
@@ -395,12 +409,12 @@ describe('AgentPage — mobile handoff (M07f)', () => {
     // The sheet closes so the undo bar is reachable; the thread stays put.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByTestId('location')).toHaveTextContent('/agent/8')
-    const undo = screen.getByRole('status')
+    const undo = pageStatus()
     expect(undo).toHaveTextContent('Deleted · Plan my Thursday')
 
     await userEvent.click(within(undo).getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(mockRestore).toHaveBeenCalledWith(7))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(pageStatuses()).toHaveLength(0)
   })
 
   it('expires the undo bar after five seconds', async () => {
@@ -649,6 +663,33 @@ describe('AgentPage — mobile handoff (M07f)', () => {
     await waitFor(() =>
       expect(within(sheet).queryByRole('button', { name: /older conversations|Loading/ })).toBeNull(),
     )
+  })
+
+  describe('a browser that cannot record (#565)', () => {
+    // jsdom has no MediaRecorder: the real MicButton renders its greyed mic.
+    beforeEach(() => { realMic.on = true })
+    afterEach(() => { realMic.on = false })
+
+    it('shows the greyed mic with an empty draft and says why on tap', async () => {
+      renderAt('/agent/8')
+      await screen.findByText('Two tasks are overdue:')
+      const mic = screen.getByRole('button', { name: 'Voice input unavailable' })
+      expect(mic).toHaveAttribute('aria-disabled', 'true')
+      expect(mic).toHaveClass('mic-unsupported')
+      expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull()
+
+      await userEvent.click(mic)
+      // Either reason, depending on the jsdom origin's secure-context flag.
+      expect(await screen.findByRole('alert')).toHaveTextContent(/secure \(https\) page|can't record audio/)
+    })
+
+    it('still shows send once there is a draft', async () => {
+      renderAt('/agent/8')
+      await screen.findByText('Two tasks are overdue:')
+      await userEvent.type(screen.getByRole('textbox', { name: 'Message the agent' }), 'hi')
+      expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
+      expect(screen.queryByRole('button', { name: 'Voice input unavailable' })).toBeNull()
+    })
   })
 
   describe('holding the mic toggles spoken replies (#326)', () => {
