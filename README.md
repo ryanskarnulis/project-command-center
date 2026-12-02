@@ -670,11 +670,11 @@ the docker path agrees instead of failing at nginx's 1 MB default.
 
 Configure with `SPEECH_BASE_URL` /
 `TTS_BASE_URL` / `STT_MODEL` / `TTS_MODEL` / `TTS_VOICE` (defaults in
-`app/config.py`); leave `SPEECH_BASE_URL` unset **or empty** to run voiceless —
-the voice endpoints answer 503 and nothing else changes. Voice is off by
-default in the docker deployment too: `docker-compose.yml` substitutes no URL
-of its own, so it stays voiceless until you set `SPEECH_BASE_URL` /
-`TTS_BASE_URL` in `.env` (the values to uncomment are in `.env.example`).
+`app/config.py`); an empty `SPEECH_BASE_URL` runs voiceless —
+the voice endpoints answer 503 and nothing else changes. Voice is on by default in the docker
+deployment: `docker-compose.yml` points both URLs at the shared `../speech/`
+service on the host (`host.docker.internal:8400` / `:8410`). To run voiceless,
+set `SPEECH_BASE_URL=` (empty) in `.env`; `.env.example` has the lines.
 
 The chat panel (`frontend/src/features/agent/`, the **Agent** nav entry)
 drives that API: conversations in a sidebar, the thread with every tool call

@@ -49,27 +49,27 @@ def test_empty_speech_base_url_reads_as_voiceless(
     assert settings.tts_base_url is None
 
 
-def test_compose_leaves_speech_urls_unset_by_default() -> None:
-    """Voiceless must be reachable through docker compose (issue #101).
+def test_compose_defaults_speech_urls_but_keeps_empty_as_voiceless() -> None:
+    """Voice is on by default, and an explicit empty value still turns it off.
 
-    A ``${SPEECH_BASE_URL:-http://...}`` style default makes both unset and
-    empty expand to a configured URL, so the documented voiceless mode was
-    impossible to reach. Assert compose substitutes no URL of its own.
+    Issue #101 needed an empty ``SPEECH_BASE_URL`` to reach voiceless mode, so
+    compose must use ``${VAR-default}`` (default only when unset), not
+    ``${VAR:-default}`` (which also replaces empty). Issue #562 supplies the
+    default addresses the way conductor does.
     """
     compose = (Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text()
 
-    for var in ("SPEECH_BASE_URL", "TTS_BASE_URL"):
+    expected = {
+        "SPEECH_BASE_URL": "${SPEECH_BASE_URL-http://host.docker.internal:8400/v1}",
+        "TTS_BASE_URL": "${TTS_BASE_URL-http://host.docker.internal:8410/v1}",
+    }
+    for var, want in expected.items():
         line = next(
             stripped
             for raw in compose.splitlines()
             if (stripped := raw.strip()).startswith(f"{var}:")
         )
-        _, _, value = line.partition(":")
-        assert value.strip() in {
-            f"${{{var}:-}}",
-            f"${{{var}-}}",
-            f"${{{var}}}",
-        }, f"{var} must expand to empty when unset, got {value.strip()!r}"
+        assert line == f"{var}: {want}", f"{var} default drifted: {line!r}"
 
 
 @pytest.mark.parametrize("env_var", ["AGENT_MESSAGES_PER_MIN", "VOICE_REQUESTS_PER_MIN"])
