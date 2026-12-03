@@ -45,6 +45,7 @@ class _BlockedLoop:
         gate: object = None,
         context: object = None,
         read_mode: bool = False,
+        heard: object = None,
     ) -> AgentRunResult:
         self.running.set()
         self.release.wait(timeout=10.0)

@@ -10,7 +10,7 @@ import { formatRelative } from '../../../utils/dates'
 import { MicButton } from '../../../voice/MicButton'
 import { MicHold } from '../../../voice/MicHold'
 import { useBargeIn } from '../../../hooks/useBargeIn'
-import { playText, stopPlayback } from '../../../voice/tts'
+import { playText, stopPlayback, type Heard } from '../../../voice/tts'
 import { MARKDOWN_COMPONENTS, STOP_FALLBACK } from '../markdown'
 import type { UseConversation } from '../useConversation'
 import type { UseConversations } from '../useConversations'
@@ -197,8 +197,10 @@ export function MobileAgent({ activeId, list, thread }: Props) {
   // Voice-initiated turns speak the reply; typed turns never do. localStorage
   // is read at speak time because hands-free callbacks close over an earlier
   // render (see AgentPage for the full reasoning).
-  const onTranscript = async (text: string) => {
-    const reply = await send(text)
+  // `heard` (#561) rides the spoken message only: how much of the last reply
+  // played before the user talked over it (see AgentPage).
+  const onTranscript = async (text: string, _interactionId?: string, heard?: Heard) => {
+    const reply = await send(text, heard ? { heard } : undefined)
     if (reply && localStorage.getItem(VOICE_OUTPUT_KEY) !== 'off') {
       void playText(reply)
     }

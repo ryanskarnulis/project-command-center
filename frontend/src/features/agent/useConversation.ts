@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiErrorMessage } from '../../api/errorMessage'
-import { cancelRun, getConversation, postMessage } from '../../api/agent'
+import { cancelRun, getConversation, postMessage, type SendOptions } from '../../api/agent'
 import type { ConversationDetail, MessageExchange } from '../../types/agent'
 import { refreshErrorMessage, sendErrorMessage } from './errorMessage'
 import { setRunStopping, startRun, useInFlightRun } from './inFlightRunStore'
@@ -26,7 +26,7 @@ export interface UseConversation {
   pendingUserLanded: boolean
   /** Resolves to the assistant's reply text on success (possibly ''), or
    * null when the run failed — voice uses the text to speak the reply. */
-  send: (content: string) => Promise<string | null>
+  send: (content: string, options?: SendOptions) => Promise<string | null>
   /** Ask the in-flight run to stop (#324). The pending `send` then settles
    * with the server's truthful `cancelled` turn, refetched like any other. */
   stop: () => Promise<void>
@@ -310,7 +310,7 @@ export function useConversation(
   }, [conversationId, loaded])
 
   const send = useCallback(
-    async (content: string): Promise<string | null> => {
+    async (content: string, options?: SendOptions): Promise<string | null> => {
       if (conversationId === null) return null
       setErrorState(null)
       const onScreen = forId(loadedRef.current, conversationId)
@@ -321,7 +321,9 @@ export function useConversation(
       let reply: string | null = null
       let committed: MessageExchange | null = null
       try {
-        committed = await postMessage(conversationId, content)
+        committed = options
+          ? await postMessage(conversationId, content, options)
+          : await postMessage(conversationId, content)
         reply = committed.assistant_message.content ?? ''
       } catch (e: unknown) {
         if (currentIdRef.current === conversationId) {

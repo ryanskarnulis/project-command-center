@@ -66,7 +66,9 @@ def _largest_state_block() -> str:
         for index in range(state_block.MAX_ROSTER + 5)
     ]
     snapshot = AgentSnapshot(roster=roster, overdue=9_999, due_today=9_999, blocked=9_999)
-    return state_block.render(date(2026, 9, 28), snapshot)
+    # With the cut-off line of a reply the user spoke over (#561) at its cap.
+    heard = state_block.Heard("word " * 400, len("word " * 100))
+    return state_block.render(date(2026, 9, 28), snapshot, None, heard)
 
 
 def test_reserves_leave_a_positive_budget_and_fit_the_real_prompt() -> None:
@@ -75,8 +77,8 @@ def test_reserves_leave_a_positive_budget_and_fit_the_real_prompt() -> None:
         context_budget.estimate_tokens(spec.model_dump_json()) for spec in registry.tool_specs()
     )
     assert overhead <= context_budget.STATIC_PROMPT_RESERVE_TOKENS
-    # The state block at its largest (#412): a full roster of names at the
-    # clip, with more behind it.
+    # The state block at its largest (#412, #561): a full roster of names at the
+    # clip, with more behind it, and the cut-off line.
     assert (
         context_budget.estimate_tokens(_largest_state_block())
         <= context_budget.STATE_BLOCK_RESERVE_TOKENS

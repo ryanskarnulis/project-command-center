@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    computed_field,
+    model_validator,
+)
 
 from app.db.models import ConversationRole
 from app.schemas.common import MutationModel, NonBlankStr, UTCDateTime
@@ -71,11 +78,40 @@ class MessageContext(MutationModel):
     facts: Annotated[list[_ContextText], Field(max_length=MAX_CONTEXT_FACTS)] = []
 
 
+# Bounds on the voice client's heard report (#561): an hour of audio, and a
+# reply far longer than any spoken one.
+MAX_HEARD_MS = 3_600_000
+MAX_HEARD_CHARS = 100_000
+
+
+class HeardReport(MutationModel):
+    """How much of the last spoken reply the user heard before they cut in
+    (#561): the voice client's ``Heard`` (``frontend/src/voice/tts.ts``), its
+    fields in snake case. Characters are the browser's (UTF-16 code units).
+    Offsets only: the reply's words come from the stored conversation."""
+
+    played_ms: Annotated[int, Field(ge=0, le=MAX_HEARD_MS)]
+    total_ms: Annotated[int, Field(ge=0, le=MAX_HEARD_MS)] | None = None
+    heard_chars: Annotated[int, Field(ge=0, le=MAX_HEARD_CHARS)] | None = None
+    total_chars: Annotated[int, Field(ge=0, le=MAX_HEARD_CHARS)]
+
+    @model_validator(mode="after")
+    def _within_the_reply(self) -> HeardReport:
+        # The client rounds an estimate; a report is never worth a lost turn.
+        if self.heard_chars is not None and self.heard_chars > self.total_chars:
+            self.heard_chars = self.total_chars
+        return self
+
+
 class MessageCreate(MutationModel):
     content: AgentMessageText
     # Delegate-api v1.2 (#527); absent on a v1.1 caller.
     context: MessageContext | None = None
     mode: Literal["read"] | None = None
+    # Barge-in (#561): the user spoke over the last reply; how much of it they
+    # heard. PCC's own page sends it (conductor's delegate calls never do). It
+    # reaches this turn's state block and is never stored.
+    heard: HeardReport | None = None
 
 
 class ToolCallRead(BaseModel):

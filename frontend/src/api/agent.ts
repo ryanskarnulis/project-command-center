@@ -5,6 +5,7 @@ import type {
   MessageExchange,
   RunCancelResult,
 } from '../types/agent'
+import type { Heard } from '../voice/tts'
 
 // Posting a message runs the agent loop synchronously on the local GPU: warm
 // runs are seconds, but a cold model load is ~100 s before the first token.
@@ -68,16 +69,35 @@ export async function renameConversation(
   })
 }
 
+/** How a message is sent. `heard` (#561) is the voice client's report of how
+ * much of the last spoken reply the user heard before they talked over it:
+ * only a spoken turn carries one, never a typed message. */
+export interface SendOptions {
+  heard?: Heard
+}
+
+/** A heard report as the API takes it: the voice client's fields, in snake case. */
+function heardBody(heard: Heard) {
+  return {
+    played_ms: heard.playedMs,
+    total_ms: heard.totalMs,
+    heard_chars: heard.heardChars,
+    total_chars: heard.totalChars,
+  }
+}
+
 export async function postMessage(
   conversationId: number,
   content: string,
+  options: SendOptions = {},
 ): Promise<MessageExchange> {
+  const { heard } = options
   return apiClient<MessageExchange>(
     `/api/agent/conversations/${conversationId}/messages`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, ...(heard ? { heard: heardBody(heard) } : {}) }),
       timeoutMs: AGENT_RUN_TIMEOUT_MS,
     },
   )

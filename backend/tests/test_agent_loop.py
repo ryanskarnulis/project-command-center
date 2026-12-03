@@ -762,7 +762,7 @@ def test_the_state_block_is_built_once_per_run_as_of_its_start(
     built: list[date] = []
     real_build = state_block.build
 
-    def counting(today: date, question: object = None) -> str:
+    def counting(today: date, question: object = None, heard: object = None) -> str:
         built.append(today)
         return real_build(today)
 

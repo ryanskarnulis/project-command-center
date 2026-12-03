@@ -65,9 +65,10 @@ STATIC_PROMPT_RESERVE_TOKENS = 8_192
 CURRENT_TURN_RESERVE_TOKENS = -(-MAX_AGENT_MESSAGE_LENGTH // CHARS_PER_TOKEN)
 
 # The state block opening the current turn (#412, ``app/ai/state_block.py``):
-# a capped roster of clipped names plus the calendar, so its size is bounded
-# by construction. ``test_context_budget.py`` asserts the largest one fits.
-STATE_BLOCK_RESERVE_TOKENS = 1_024
+# a capped roster of clipped names plus the calendar, and the cut-off line for
+# a reply the user spoke over (#561), so its size is bounded by construction.
+# ``test_agent_context_budget.py`` asserts the largest one fits.
+STATE_BLOCK_RESERVE_TOKENS = 1_280
 
 # The run's *own* tool traffic: assistant turns with tool calls plus their
 # results, all appended to the same request as the loop proceeds. History has
