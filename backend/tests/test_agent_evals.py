@@ -250,6 +250,7 @@ _FLOORS: dict[str, float] = {
         "speech_add_task",
         "speech_mark_done",
         "dependency_paraphrase",
+        "barge_in_rest",
     )
 }
 
