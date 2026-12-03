@@ -123,23 +123,3 @@ def test_unparseable_trusted_entry_is_skipped(
     settings = Settings(trusted_proxy_ips="not-an-ip")
     monkeypatch.setattr(request_ip, "get_settings", lambda: settings)
     assert request_ip.is_trusted_proxy("10.9.9.9") is False
-
-
-# --- proxy_is_host_only -----------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("bind", "expected"),
-    [
-        ("127.0.0.1", True),
-        ("localhost", True),
-        ("::1", True),
-        ("0.0.0.0", False),
-        ("192.168.1.10", False),
-        ("garbage", False),
-    ],
-)
-def test_proxy_is_host_only(monkeypatch: pytest.MonkeyPatch, bind: str, expected: bool) -> None:
-    settings = Settings(frontend_bind=bind)
-    monkeypatch.setattr(request_ip, "get_settings", lambda: settings)
-    assert request_ip.proxy_is_host_only() is expected

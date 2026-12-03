@@ -17,8 +17,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///../data/app.db"
 
     # Host the API binds to. Constitution default is loopback-only; set to
-    # "0.0.0.0" in .env to expose the API on the LAN. Settings read routes are
-    # visible over the LAN, but settings writes are guarded localhost-only.
+    # "0.0.0.0" in .env to expose the API on the LAN.
     api_host: str = "127.0.0.1"
 
     # Port the dev API binds to (`python -m app.main`). 8101 sits in PCC's
@@ -30,18 +29,11 @@ class Settings(BaseSettings):
     # later at socket bind — bad config must fail at startup.
     api_port: int = Field(default=8101, ge=1, le=65535)
 
-    # Reverse-proxy trust list for the write-guard and per-IP rate limiter.
+    # Reverse-proxy trust list for the per-IP rate limiter.
     # Comma-separated IPs/CIDRs (e.g. "172.28.0.0/16"). Empty (default) = trust
     # nothing: the direct TCP peer is always the client, exactly as a direct bind.
     # Set this only to a proxy you control (the nginx container).
     trusted_proxy_ips: str = ""
-
-    # How the dashboard's published port is bound in the docker deployment. Loopback
-    # (the default) means only the host can reach the proxy, so the write-guard
-    # accepts Settings writes forwarded by the trusted proxy. Set to "0.0.0.0" (via
-    # FRONTEND_BIND) to expose the dashboard on the LAN — that automatically re-guards
-    # Settings writes to loopback/exec clients only. See api/request_ip.py.
-    frontend_bind: str = "127.0.0.1"
 
     # OpenAI-compatible base URL of the shared llama-swap runtime
     # (../llama-swap/, the workspace-level owner of the GPU — see

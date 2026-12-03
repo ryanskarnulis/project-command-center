@@ -1,23 +1,17 @@
-"""Client-address helpers for the write-guard and the per-IP rate limiter.
+"""Client-address helpers for the per-IP rate limiter.
 
 The backend publishes no host port in the docker deployment: every request
 arrives either from inside its own container (a loopback ``docker exec`` client)
 or from the nginx container (the trusted reverse proxy). ``TRUSTED_PROXY_IPS``
 names the proxy's network so we can tell those apart.
 
-Two distinct questions are answered here:
-
-* *Rate limiting* wants a spoof-resistant client key. Behind the proxy that is
-  the **rightmost untrusted** ``X-Forwarded-For`` entry: nginx appends the
-  address it saw (via ``$proxy_add_x_forwarded_for``; the compose gateway when a
-  front door such as Caddy sits in front), and the walk skips hops inside
-  ``TRUSTED_PROXY_IPS`` until it reaches the visitor address the front door
-  wrote. Entries further left are client-supplied and forgeable, so we never
-  read past that point.
-* *The write-guard* (see ``guards.require_local_write``) does not trust any
-  forwarded IP to look like loopback. Instead it allows proxied writes only when
-  the dashboard is bound host-only (``proxy_is_host_only``), because then the LAN
-  cannot reach the proxy at all and every forwarded request is from the host.
+Rate limiting wants a spoof-resistant client key. Behind the proxy that is
+the **rightmost untrusted** ``X-Forwarded-For`` entry: nginx appends the
+address it saw (via ``$proxy_add_x_forwarded_for``; the compose gateway when a
+front door such as Caddy sits in front), and the walk skips hops inside
+``TRUSTED_PROXY_IPS`` until it reaches the visitor address the front door
+wrote. Entries further left are client-supplied and forgeable, so we never
+read past that point.
 """
 
 from __future__ import annotations
@@ -70,22 +64,6 @@ def is_trusted_proxy(ip: str | None) -> bool:
     except ValueError:
         return False
     return any(addr in net for net in networks)
-
-
-def proxy_is_host_only() -> bool:
-    """True when the dashboard is published host-only.
-
-    Derived from ``FRONTEND_BIND`` (the same value that binds the published port
-    in docker-compose). When it's a loopback address the LAN can't reach the
-    proxy, so any request the proxy forwards necessarily comes from the host.
-    """
-    bind = get_settings().frontend_bind.strip()
-    if bind == "localhost":
-        return True
-    try:
-        return ip_address(bind).is_loopback
-    except ValueError:
-        return False
 
 
 def resolve_client_ip(request: Request) -> str | None:
