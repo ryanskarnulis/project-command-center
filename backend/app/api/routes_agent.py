@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app.ai import closing, confirmation, delegate_context
+from app.ai import closing, confirmation, delegate_context, state_block
 from app.ai.loop import (
     DELEGATE_ACTORS,
     AgentLoop,
@@ -296,6 +296,14 @@ def _context_of(data: MessageCreate) -> dict[str, Any] | None:
     return None if data.context is None else data.context.model_dump()
 
 
+def _heard_of(data: MessageCreate, history: list[dict[str, Any]]) -> state_block.Heard | None:
+    """The reply the user spoke over (#561), from the stored turn the report
+    describes; ``None`` without a report, or when it doesn't fit that turn."""
+    if data.heard is None:
+        return None
+    return state_block.heard_of(history, data.heard.total_chars, data.heard.heard_chars)
+
+
 def _assistant_read(
     message: ConversationMessage, pendings: list[confirmation.Pending]
 ) -> MessageRead:
@@ -469,6 +477,7 @@ def post_message(
                     gate=gate,
                     context=_context_of(data),
                     read_mode=data.mode == delegate_context.READ_MODE,
+                    heard=_heard_of(data, history),
                 )
         except AgentRunFailed as exc:
             logger.error(

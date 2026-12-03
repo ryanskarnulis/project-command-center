@@ -25,7 +25,7 @@ import { fireAndForget } from '../../utils/async'
 import { formatRelative } from '../../utils/dates'
 import { MicButton } from '../../voice/MicButton'
 import { MicHold } from '../../voice/MicHold'
-import { playText, stopPlayback } from '../../voice/tts'
+import { playText, stopPlayback, type Heard } from '../../voice/tts'
 import { ConversationTitleField } from './ConversationTitleField'
 import { ConversationUndoBar } from './ConversationUndoBar'
 import { MessageBubble } from './MessageBubble'
@@ -109,8 +109,13 @@ export function AgentPage() {
   // localStorage (not the state) is read at speak time: hands-free VAD
   // callbacks close over this function from an earlier render, and the
   // stored flag is the always-current source of truth.
-  const onTranscript = async (text: string) => {
-    const reply = await send(text)
+  //
+  // `heard` (#561) is how much of the last spoken reply played before the user
+  // talked over it, passed by MicButton only with barge-in on. It goes with
+  // this one spoken message so the agent doesn't assume the rest was heard;
+  // typed messages never carry one.
+  const onTranscript = async (text: string, _interactionId?: string, heard?: Heard) => {
+    const reply = await send(text, heard ? { heard } : undefined)
     if (reply && localStorage.getItem('agent-voice-output') !== 'off') {
       void playText(reply)
     }
