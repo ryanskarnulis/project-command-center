@@ -8,9 +8,12 @@ names the proxy's network so we can tell those apart.
 Two distinct questions are answered here:
 
 * *Rate limiting* wants a spoof-resistant client key. Behind the proxy that is
-  the **rightmost** ``X-Forwarded-For`` entry — the address nginx actually saw
-  (nginx appends it via ``$proxy_add_x_forwarded_for``). The leftmost entries are
-  client-supplied and forgeable, so we never key on them.
+  the **rightmost untrusted** ``X-Forwarded-For`` entry: nginx appends the
+  address it saw (via ``$proxy_add_x_forwarded_for``; the compose gateway when a
+  front door such as Caddy sits in front), and the walk skips hops inside
+  ``TRUSTED_PROXY_IPS`` until it reaches the visitor address the front door
+  wrote. Entries further left are client-supplied and forgeable, so we never
+  read past that point.
 * *The write-guard* (see ``guards.require_local_write``) does not trust any
   forwarded IP to look like loopback. Instead it allows proxied writes only when
   the dashboard is bound host-only (``proxy_is_host_only``), because then the LAN
@@ -88,9 +91,13 @@ def proxy_is_host_only() -> bool:
 def resolve_client_ip(request: Request) -> str | None:
     """Spoof-resistant client key for rate limiting.
 
-    Behind a trusted proxy, return the rightmost X-Forwarded-For entry (the
-    address nginx observed); otherwise the direct peer. Never keys on the
-    forgeable leftmost entries.
+    Behind a trusted proxy, walk X-Forwarded-For from the right, skipping every
+    entry that is itself a trusted proxy (nginx's gateway hop, then any front
+    door such as Caddy), and return the first entry that is not: the nearest
+    address no trusted hop vouches for. An unparseable entry counts as
+    untrusted, so the walk stops and returns it. Entries to its left are
+    client-supplied and never read. When every entry is trusted, or the header
+    is missing, fall back to the direct peer.
     """
     peer = direct_peer(request)
     if not is_trusted_proxy(peer):
@@ -99,6 +106,7 @@ def resolve_client_ip(request: Request) -> str | None:
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         entries = [part.strip() for part in forwarded.split(",") if part.strip()]
-        if entries:
-            return entries[-1]
+        for entry in reversed(entries):
+            if not is_trusted_proxy(entry):
+                return entry
     return peer
