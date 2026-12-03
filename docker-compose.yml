@@ -17,9 +17,8 @@ services:
       DATABASE_URL: sqlite:////data/app.db
       API_HOST: 0.0.0.0            # in-container bind; no host port is published
       # Trusted proxy is nginx (compose subnet); keep in sync with the
-      # frontend port binding.
+      # compose network's subnet below.
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.28.0.0/16}
-      FRONTEND_BIND: ${FRONTEND_BIND:-127.0.0.1}
       # Shared llama-swap runtime on the host (../llama-swap/, port 8200),
       # reached via the host-gateway alias below — same mechanism the old
       # Ollama path used. The host proxy binds docker0 (172.17.0.1) as well
@@ -72,13 +71,16 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    # Host-only by default (mirrors API_HOST/DEV_HOST). Set FRONTEND_BIND=0.0.0.0
-    # in .env to expose the dashboard on the LAN — required when the workspace
-    # gateway (tasks.$HOMELAB_DOMAIN → 127.0.0.1:8100) fronts it, so Settings
-    # writes stay re-guarded. Port 8100 sits in the PCC 8100-8199 block; see
+    # Loopback plus the docker bridge, never 0.0.0.0 (that puts an
+    # unauthenticated app on the LAN): the workspace gateway's https name
+    # (tasks.$HOMELAB_DOMAIN → 127.0.0.1:8100) is the only door. The bridge bind
+    # is for conductor: it is containerised and reads this app via
+    # host.docker.internal, which a loopback-only bind refuses. Same convention
+    # as chess and music. Port 8100 sits in the PCC 8100-8199 block; see
     # ../gateway/README.md.
     ports:
-      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8100}:80"
+      - "127.0.0.1:${FRONTEND_PORT:-8100}:80"
+      - "${DOCKER_BRIDGE_IP:-172.17.0.1}:${FRONTEND_PORT:-8100}:80"
     networks:
       - appnet
 

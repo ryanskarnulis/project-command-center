@@ -123,9 +123,9 @@ For a rendered-page change, ask them to consider `verifier-browser`, and to say
 so explicitly if they skip it.
 
 **Never resolve a security/posture issue by silently flipping the project's
-default.** LAN exposure is intentional here (`CLAUDE.md`, and
-`~/deploy/.../.env` carries `FRONTEND_BIND=0.0.0.0`). Tell the agent the intended
-resolution rather than letting it guess.
+default.** The page is published on loopback and the docker bridge only, behind
+the gateway's https name. Tell the agent the intended resolution rather than
+letting it guess.
 
 ## 5. Open the PR yourself
 
@@ -173,7 +173,7 @@ result in the PR body:
 
 ```bash
 git -C ~/deploy/project-command-center status --porcelain   # stricter deploy gates
-grep -E 'FRONTEND_BIND|FRONTEND_PORT' ~/deploy/project-command-center/.env
+grep -E 'DOCKER_BRIDGE_IP|FRONTEND_PORT' ~/deploy/project-command-center/.env
 ```
 
 ## 8. Clean up and report
