@@ -654,6 +654,8 @@ per the fleet contract (`../agent-standard/voice.md`), and
 text, biased toward PCC's task/project vocabulary) and `POST /api/voice/speak`
 (text → mp3, the fleet house voice). Both are rate-limited per client IP
 (`VOICE_REQUESTS_PER_MIN`, default 30; must be a positive integer).
+`GET /api/voice/status` (always 200, outside that limit) says whether voice can
+listen and speak right now, and the mic greys with the reason when not.
 
 Both also carry explicit payload limits, because a request cap counts requests,
 not bytes. `/api/voice/transcribe` bounds the request body at **8 MiB**
