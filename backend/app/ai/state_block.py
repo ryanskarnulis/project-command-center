@@ -17,6 +17,10 @@ so a reader knows the agent's own writes after that are not in it.
 Building it never costs the run: a snapshot query that fails is logged and the
 block falls back to the calendar alone.
 
+A reply the user spoke over (#561) gets a line of its own: how much of it
+they heard, and the start of what they didn't, quoted as data (:func:`cut_off_line`).
+The reply's text is the stored one (:func:`heard_of`), never the client's.
+
 A question the user was asked and has not answered (#420,
 :mod:`app.ai.clarification`) closes the block, after its candidates are
 checked against live rows (:func:`still_open`).
@@ -25,7 +29,10 @@ checked against live rows (:func:`still_open`).
 from __future__ import annotations
 
 import calendar
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
 import structlog
 
@@ -48,8 +55,26 @@ MAX_ROSTER = 25
 # block's size is bounded by these two numbers alone.
 MAX_NAME_CHARS = 60
 
+# A reply the user spoke over (#561): the end of what they heard, the start of
+# what they didn't, and the line's share. The prefix and the two clips bound
+# the line; the rest is its fixed words.
+HEARD_TAIL_CHARS = 80
+UNHEARD_CHARS = 240
+HEARD_MAX_CHARS = HEARD_TAIL_CHARS + UNHEARD_CHARS + 180
+CUT_OFF_PREFIX = "Your last reply was cut off: the user spoke over it"
+
 _HEADER = "[State at the start of this run — written by the app, not the user]"
 _FOOTER = "[End of state]"
+
+
+@dataclass(frozen=True)
+class Heard:
+    """The last reply, cut off when the user spoke over it (#561): its text
+    and how many of its characters (UTF-16 units, as the browser counts)
+    played first; ``None`` when the browser couldn't tell."""
+
+    reply: str
+    heard_chars: int | None
 
 
 def day(when: date) -> str:
@@ -82,11 +107,15 @@ def calendar_lines(today: date) -> list[str]:
 
 
 def render(
-    today: date, snapshot: AgentSnapshot | None, question: OpenQuestion | None = None
+    today: date,
+    snapshot: AgentSnapshot | None,
+    question: OpenQuestion | None = None,
+    heard: Heard | None = None,
 ) -> str:
     """The block's text. ``snapshot`` ``None`` (the query failed) leaves the
     calendar alone, rather than a roster that reads as "no projects".
-    ``question`` is an open question already checked live."""
+    ``question`` is an open question already checked live. ``heard`` is the
+    last reply when the user spoke over it (#561)."""
     lines = [_HEADER, *calendar_lines(today)]
     if snapshot is not None:
         if snapshot.roster:
@@ -105,10 +134,84 @@ def render(
             f"Open tasks: {snapshot.overdue} overdue, {snapshot.due_today} due today, "
             f"{snapshot.blocked} blocked."
         )
+    if heard is not None:
+        lines.append(cut_off_line(heard))
     if question is not None:
         lines += clarification.render(question)
     lines.append(_FOOTER)
     return "\n".join(lines)
+
+
+def utf16_len(text: str) -> int:
+    """``text``'s length in UTF-16 code units: the browser's ``length``."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def utf16_index(text: str, units: int) -> int:
+    """The index in ``text`` where ``units`` UTF-16 code units (the browser's
+    characters) end; past the end is the end."""
+    seen = 0
+    for index, char in enumerate(text):
+        if seen >= units:
+            return index
+        seen += 2 if ord(char) > 0xFFFF else 1
+    return len(text)
+
+
+def split_heard(heard: Heard) -> tuple[str, str] | None:
+    """What was heard and what wasn't, flattened, cut at a word: the cut
+    is an estimate from playback time, so a half-heard word counts as not
+    heard. ``None`` when how much played is unknown."""
+    if heard.heard_chars is None:
+        return None
+    at = utf16_index(heard.reply, heard.heard_chars)
+    if 0 < at < len(heard.reply) and not heard.reply[at].isspace():
+        space = max(heard.reply.rfind(" ", 0, at), heard.reply.rfind("\n", 0, at))
+        at = space + 1 if space >= 0 else 0
+    return " ".join(heard.reply[:at].split()), " ".join(heard.reply[at:].split())
+
+
+def cut_off_line(heard: Heard) -> str:
+    """The state block's line for a reply the user spoke over (#561): how
+    much of it they heard, and what they didn't, quoted as data (capped)."""
+    parts = split_heard(heard)
+    if parts is None:
+        return f"{CUT_OFF_PREFIX} partway; how much of it they heard is unknown."
+    said, unsaid = parts
+    if not unsaid:
+        return f"{CUT_OFF_PREFIX} at its very end; they heard all of it."
+    if len(unsaid) > UNHEARD_CHARS:
+        unsaid = unsaid[: UNHEARD_CHARS - 1] + "…"
+    if not said:
+        return (
+            f"{CUT_OFF_PREFIX} before any of it played; they heard none of it "
+            f'(your words, not heard: "{unsaid}").'
+        )
+    if len(said) > HEARD_TAIL_CHARS:
+        said = "…" + said[-(HEARD_TAIL_CHARS - 1) :]
+    return (
+        f'{CUT_OFF_PREFIX}. They heard up to "{said}" and not the rest '
+        f'(your words, not heard: "{unsaid}").'
+    )
+
+
+def heard_of(
+    history: Sequence[dict[str, Any]], total_chars: int, heard_chars: int | None
+) -> Heard | None:
+    """The cut-off reply for a client's report (#561): the text is the last
+    stored turn's, never the client's. The report counts the characters of the
+    reply the voice client spoke; when the last stored turn isn't an assistant
+    reply of exactly that length (a typed message in between, another thread's
+    reply, a reply with no words), it describes something else and would
+    mislead, so it is dropped."""
+    last = history[-1] if history else None
+    reply = last.get("content") if last is not None and last["role"] == "assistant" else None
+    if not isinstance(reply, str) or not reply:
+        return None
+    if utf16_len(reply) != total_chars:
+        logger.info("agent_heard_mismatch", total_chars=total_chars, reply_chars=utf16_len(reply))
+        return None
+    return Heard(reply, heard_chars)
 
 
 def _clip(name: str) -> str:
@@ -116,17 +219,18 @@ def _clip(name: str) -> str:
     return flat if len(flat) <= MAX_NAME_CHARS else flat[: MAX_NAME_CHARS - 1] + "…"
 
 
-def build(today: date, question: OpenQuestion | None = None) -> str:
+def build(today: date, question: OpenQuestion | None = None, heard: Heard | None = None) -> str:
     """The block for a run starting ``today``, read on its own read-only session
     (the tools' factory, so tests' and evals' databases apply). ``question``
-    must already have passed :func:`still_open`."""
+    must already have passed :func:`still_open`; ``heard`` comes from
+    :func:`heard_of`."""
     snapshot: AgentSnapshot | None = None
     try:
         with runtime.session_factory() as db:
             snapshot = dashboard.get_agent_snapshot(db, today)
     except Exception as exc:
         logger.warning("agent_state_block_failed", error=str(exc), error_type=type(exc).__name__)
-    return render(today, snapshot, question)
+    return render(today, snapshot, question, heard)
 
 
 def still_open(found: tuple[OpenQuestion | None, str]) -> tuple[OpenQuestion | None, str]:

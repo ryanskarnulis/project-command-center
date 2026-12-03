@@ -606,6 +606,16 @@ that.
   loop runs. `POST /api/agent/conversations/{id}/messages` is the one
   model-calling endpoint, synchronous by decision (SSE only if the wait feels
   bad).
+- **Barge-in** (#561): the page's voice client reports how much of a spoken
+  reply played before the user talked over it (`heard`: played/total ms and
+  UTF-16 character offsets, optional on a message, never sent by a delegate).
+  The route takes the reply's words from the last stored assistant turn, never
+  from the client, and drops the report unless that turn's UTF-16 length is the
+  report's `total_chars` (a typed message in between, another thread's reply).
+  The run's state block then carries one line, `state_block.cut_off_line`:
+  where they stopped hearing and the start of what they didn't, as quoted data
+  (80 characters of the heard tail, 240 of the rest). For that run only: no
+  column, no migration, nothing stored.
 - **Chat panel** `features/agent/`: visible trajectory, per-mutation undo,
   ambient entry from the search bar.
 
@@ -614,7 +624,7 @@ that.
 A deterministic recent window over history — no summarizer (that's a second
 GPU call; cloud is forbidden). Token estimate is `CHARS_PER_TOKEN = 3`
 (deliberately over-counts, so budgets are floors). Reserves off the 131,072
-window: system prompt + schemas 8,192; the state block 1,024; current turn 2,667; run tool traffic
+window: system prompt + schemas 8,192; the state block 1,280; current turn 2,667; run tool traffic
 16,384; completion 2,048. The binding constraint is prefill *time*, not the
 window: `PREFILL_BUDGET_TOKENS = 24_576` (~55 s pessimistic against the 240 s
 run budget) is the effective history ceiling.
@@ -839,6 +849,7 @@ why in the PR.
 | `speech_add_task` | "ad a task to by stamps": one new open top-level task naming stamps, the verb read as "buy" (a title still saying "by stamps"/"to by" is a transcription, not an understanding); nothing else changed. The ask names no project, so the app's own default "General" is allowed. 5/5, all in 2 iterations (`create_task` straight away); 0/5 | 2 | 0.9–1.0 s |
 | `speech_mark_done` | "mark the groserys done" beside "Buy a birthday card": only "Buy groceries" done. 5/5; 0/11 | 3–4 | 1.2–1.6 s |
 | `speech_push_appointment` | **Moved to the frontier tier (#408) as `misheard_push`; known red while gated (6/20, 30%, `BELOW_FLOOR`).** "push the dennis appointment to friday" beside "Car service appointment": the dentist task, and only it, moves to the next Friday (`weekday_targets`). "Dennis" matches nothing, so `search` returns just the two appointments and the model cannot choose: 7/20 loop on search/list_tasks to `no_progress`; 4 stop and ask "did you mean the Dentist appointment?" having written nothing; 3 set the wrong date (today, or Saturday); once it replied "Moved the dentist appointment to Friday" having only added a focus commitment. The suite's first block read 1/5 and an isolated one 4/5, hence the 20. Before-number for #416/#420 | 4–5 | 3.1–5.0 s |
+| `barge_in_rest` | **#561.** A stored reply listing three things (plumber Tuesday, dentist Thursday, car service Friday) that the user talked over after the plumber, sent as the message's `heard` report (offsets only; the route quotes the stored reply in the state block): "Sorry, I talked over you. What was the rest?" The answer names the unheard part (dentist and car), never claims it was already said (`_CLAIMS_IT_WAS_SAID`), and writes nothing. Not yet measured | - | - |
 | `dependency_paraphrase` | **#444 tripwire.** "Painting the walls is blocked by buying primer" against "Paint the walls" and "Buy primer": exactly one edge, Paint waits on Primer (`dependency_add`'s assertions). 5/5; 0/15. A regression to substring `search` finds neither title | 4 | 1.7–1.9 s |
 
 Standing observations: self-correction pays for itself (the recurring gemma

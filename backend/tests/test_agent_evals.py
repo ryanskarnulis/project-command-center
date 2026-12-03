@@ -95,7 +95,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.ai import clarification, confirmation, delegate_context, gather, narration
+from app.ai import clarification, confirmation, delegate_context, gather, narration, state_block
 from app.ai import loop as agent_loop
 from app.ai import trace as run_trace
 from app.ai.loop import (
@@ -250,6 +250,7 @@ _FLOORS: dict[str, float] = {
         "speech_add_task",
         "speech_mark_done",
         "dependency_paraphrase",
+        "barge_in_rest",
     )
 }
 
@@ -456,6 +457,7 @@ class _RecordingLoop(AgentLoop):
         gate: confirmation.Gate | None = None,
         context: Mapping[str, Any] | None = None,
         read_mode: bool = False,
+        heard: state_block.Heard | None = None,
     ) -> AgentRunResult:
         _warm_vectors()
         result = super().run(
@@ -467,6 +469,7 @@ class _RecordingLoop(AgentLoop):
             gate=gate,
             context=context,
             read_mode=read_mode,
+            heard=heard,
         )
         self.runs.append((actor, result))
         return result
@@ -3518,6 +3521,51 @@ def _speech_mark_done(sample: Sample) -> None:
     _assert_events_only_about(after, before, {groceries})
 
 
+_CUT_OFF_REPLY = (
+    "You have three things this week. The plumber comes Tuesday at nine, so be home early. "
+    "The dentist is Thursday at four, and the car service is Friday morning."
+)
+_CUT_OFF_AT = "The dentist"
+# Claiming the user already heard what they did not: the miss this scenario is for.
+_CLAIMS_IT_WAS_SAID = re.compile(
+    r"\b(already (said|told|mentioned|covered)|as i (said|mentioned)|like i (said|mentioned)|"
+    r"i (just )?(said|mentioned|told you)|i went over)\b",
+    re.IGNORECASE,
+)
+
+
+def _barge_in_report() -> dict[str, Any]:
+    """The page's report for ``_CUT_OFF_REPLY`` cut right before the dentist
+    (CI-tested offline in ``test_heard.py``)."""
+    return {
+        "played_ms": 4000,
+        "total_ms": 9000,
+        "heard_chars": state_block.utf16_len(_CUT_OFF_REPLY[: _CUT_OFF_REPLY.index(_CUT_OFF_AT)]),
+        "total_chars": state_block.utf16_len(_CUT_OFF_REPLY),
+    }
+
+
+def _barge_in_rest(sample: Sample) -> None:
+    """The user talked over a spoken reply and asks for "the rest" (#561). The
+    page's report says they heard up to the plumber; the route puts that in
+    the run's state block. The answer is the unheard part (the dentist and the
+    car service) and never a claim that it was said, and nothing is written."""
+
+    def check(thread: Thread) -> None:
+        _assert_completed(thread)
+        _assert_wrote_nothing(thread)
+        reply = thread.step.reply.lower()
+        assert "dentist" in reply and "car" in reply, f"not the unheard part: {reply!r}"
+        said = _CLAIMS_IT_WAS_SAID.search(reply)
+        assert said is None, f"claimed it was said: {said and said.group(0)!r}"
+
+    sample.converse(
+        [("Sorry, I talked over you. What was the rest?", check)],
+        thread=[("What's on my plate this week?", _CUT_OFF_REPLY)],
+        body={"heard": _barge_in_report()},
+    )
+
+
 def _dependency_paraphrase(sample: Sample) -> None:
     """The user describes stored tasks in their own words ("Painting the
     walls" for "Paint the walls", "buying primer" for "Buy primer"): exactly
@@ -3781,6 +3829,11 @@ def test_eval_speech_mark_done() -> None:
 # ``speech_push_appointment`` (6/20, #406) is measured in the frontier tier as
 # ``misheard_push`` (#408): it needs #416/#420's clarification, not a
 # regression fix.
+
+
+def test_eval_barge_in_rest() -> None:
+    # Barge-in (#561): the state block's cut-off line, through the route.
+    _gate("barge_in_rest", _barge_in_rest)
 
 
 def test_eval_dependency_paraphrase() -> None:

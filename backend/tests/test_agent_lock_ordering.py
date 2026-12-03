@@ -65,6 +65,7 @@ class _WritingLoop:
         gate: object = None,
         context: object = None,
         read_mode: bool = False,
+        heard: object = None,
     ) -> AgentRunResult:
         self._running.set()
         self._follower_arrived.wait(timeout=FOLLOWER_ARRIVAL_SECONDS)

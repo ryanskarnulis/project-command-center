@@ -624,8 +624,13 @@ class AgentLoop:
         gate: confirmation.Gate | None = None,
         context: Mapping[str, Any] | None = None,
         read_mode: bool = False,
+        heard: state_block.Heard | None = None,
     ) -> AgentRunResult:
         """Run the loop for one user message. Always returns or raises cleanly.
+
+        ``heard`` is the last reply when the user spoke over it (#561,
+        :func:`state_block.heard_of`): the run's state block says how much
+        of it they heard. Nothing is stored.
 
         ``context`` and ``read_mode`` are a delegate-api v1.2 caller's (#527):
         refs and facts the planner reads after the words, as data; and no
@@ -713,6 +718,7 @@ class AgentLoop:
                     gate,
                     context=context,
                     read_mode=read_mode,
+                    heard=heard,
                 )
             except AgentRunFailed as exc:
                 exc.result.run_id = run_id
@@ -876,6 +882,7 @@ class AgentLoop:
         *,
         context: Mapping[str, Any] | None = None,
         read_mode: bool = False,
+        heard: state_block.Heard | None = None,
     ) -> AgentRunResult:
         specs = registry.tool_specs()
         # A question an earlier run asked and nobody answered (#420), kept
@@ -885,7 +892,7 @@ class AgentLoop:
         trace.question_closed = closed
         # Built once, as of the run's start (#412): the agent's own writes
         # after this are in its tool results, not here.
-        block = state_block.build(date.today(), question)
+        block = state_block.build(date.today(), question, heard)
         trace.state_block = block
         # The user's own words, searched before the model sees them (#415):
         # candidates beside the state block, never a tool result.
