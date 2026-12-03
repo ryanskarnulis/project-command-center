@@ -39,6 +39,7 @@ api_router.include_router(routes_search.router)
 api_router.include_router(routes_focus.router)
 api_router.include_router(routes_agent.router)
 api_router.include_router(routes_voice.router)
+api_router.include_router(routes_voice.status_router)
 
 
 @asynccontextmanager

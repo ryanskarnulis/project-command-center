@@ -281,7 +281,8 @@ main.agent-page.mobile-agent {
 .magent-send:not(:disabled) { border-color: var(--blue); background: var(--blue); color: var(--on-accent); }
 .magent-send:hover:not(:disabled) { border-color: var(--accent); background: var(--accent); }
 .magent-send:disabled { opacity: .5; }
-.mobile-agent .mic-button.mic-unsupported { color: var(--text-faint); }
+.mobile-agent .mic-button.mic-unsupported,
+.mobile-agent .mic-button.mic-unavailable { color: var(--text-faint); }
 .mobile-agent .mic-error { align-self: center; max-width: none; }
 /* Hold the mic to flip spoken replies (#326). The wrapper is layout-neutral;
    the hold must not raise the callout menu or start a text selection. */
