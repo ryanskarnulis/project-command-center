@@ -76,18 +76,29 @@ STATE_BLOCK_RESERVE_TOKENS = 1_280
 # the runaway ceiling: a run long enough to overflow it is #537.
 TOOL_TRANSCRIPT_RESERVE_TOKENS = 16_384
 
-# Room for the final reply.
-COMPLETION_RESERVE_TOKENS = 2_048
-
 # --- Prefill cap: the binding constraint in practice ------------------------
 
-# Window space is not the tightest bound — time is. `agent_run_budget_seconds`
-# defaults to 240 s and prefill measures 446–680 tok/s at depth
+# Sized for time when runs had a 240 s budget (removed 2026-12-04); kept so
+# history is unchanged. The original reasoning: prefill measures 446–680 tok/s at depth
 # (docs/agent-design.md "Runtime"), so a full-window prompt is ~5 minutes of
 # prefill and blows the deadline before the first token. 24,576 tokens is
 # ~55 s at the pessimistic 446 tok/s — under a quarter of the run budget,
 # leaving the rest for tool iterations and generation.
 PREFILL_BUDGET_TOKENS = 24_576
+
+# Room for the reply, thinking included: everything the window has left once
+# the prompt overhead, the run's tool traffic and a full history are reserved
+# (~78k tokens at -c 131072). Since 2026-12-04 nothing limits how long the
+# model takes, so the reply gets the whole remainder instead of a fixed 2,048,
+# and history keeps exactly the room it had.
+COMPLETION_RESERVE_TOKENS = (
+    MODEL_CONTEXT_TOKENS
+    - STATIC_PROMPT_RESERVE_TOKENS
+    - STATE_BLOCK_RESERVE_TOKENS
+    - CURRENT_TURN_RESERVE_TOKENS
+    - TOOL_TRANSCRIPT_RESERVE_TOKENS
+    - PREFILL_BUDGET_TOKENS
+)
 
 # Ceiling on rows read per history build, so an enormous thread never lands in
 # memory whole. Far more messages than the token budget can hold unless every

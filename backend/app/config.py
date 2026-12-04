@@ -42,14 +42,11 @@ class Settings(BaseSettings):
     # (see docker-compose.yml's extra_hosts stanza).
     llamacpp_base_url: str = "http://127.0.0.1:8200/v1"
     llamacpp_model: str = "gemma-4-12b"
-    # Per-request read timeout. Generous because a cold model load through
-    # llama-swap is ~100 s before the first byte; warm calls never get near it.
-    # Must be positive and finite: it is handed straight to httpx.Timeout, which
-    # accepts 0, negatives, inf and nan without complaint — 0/negative makes every
-    # provider call time out immediately, and inf/nan waits forever on a stuck
-    # llama-server. Same rule as agent_run_budget_seconds: bad config must fail at
-    # startup, not per request.
-    llamacpp_timeout_seconds: float = Field(default=300.0, gt=0, allow_inf_nan=False)
+    # Per-request read timeout. Unset (the default) is no limit: a call takes as
+    # long as the model needs (2026-12-04, no time limit on a model anywhere).
+    # A value set must be positive and finite: it is handed straight to
+    # httpx.Timeout, which accepts 0, negatives, inf and nan without complaint.
+    llamacpp_timeout_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
     # Shared workspace speech service (../speech/: Speaches STT on 8400,
     # Kokoro-FastAPI TTS on 8410). Env var names are the fleet voice
@@ -89,19 +86,12 @@ class Settings(BaseSettings):
     # Must be positive, for the same reason as voice_requests_per_min.
     agent_messages_per_min: int = Field(default=10, gt=0)
 
-    # Wall-clock ceiling on one agent message request, covering both the wait
-    # for the per-conversation run lock and the loop run itself. The loop stops
-    # (with a truthful partial trajectory) once this passes, and each provider
-    # call is capped at the time remaining. It is the tightest ceiling on the
-    # agent path and MUST stay below the nginx proxy_read_timeout, which in turn
-    # stays below the frontend's AGENT_RUN_TIMEOUT_MS — so the backend always
-    # returns a clean error before the proxy or the browser gives up
-    # (backend 240 s < nginx 300 s < frontend 330 s).
-    # Must be positive and finite: it is passed straight to a lock timeout, where
-    # 0 means "never wait", -1 means "wait forever" (defeating this ceiling), and
-    # anything below -1 raises ValueError at request time. inf/nan are rejected
-    # for the same reason — bad config must fail at startup, not per request.
-    agent_run_budget_seconds: float = Field(default=240.0, gt=0, allow_inf_nan=False)
+    # Whole-run wall clock for an agent message, covering the wait for the
+    # conversation lock and the run. Unset (the default) is no limit: the run
+    # and the wait take as long as they take (2026-12-04, accuracy over speed;
+    # nginx and the frontend wait too). A value set must be positive and finite
+    # (it is passed to a lock timeout, where 0 and negatives mean something else).
+    agent_run_budget_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
     # Agent run trace (#400): when set, every agent run appends one JSONL
     # record to this file (app/ai/trace.py, docs/agent-tracing.md). Off by

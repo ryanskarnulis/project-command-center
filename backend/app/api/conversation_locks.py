@@ -65,9 +65,10 @@ def _reset() -> None:
 
 
 @contextmanager
-def _held(conversation_id: int, wait_seconds: float, detail: str) -> Iterator[None]:
+def _held(conversation_id: int, wait_seconds: float | None, detail: str) -> Iterator[None]:
     lock = _checkout(conversation_id)
-    if not lock.acquire(timeout=wait_seconds):
+    # None waits for as long as the holder takes (no run budget, 2026-12-04).
+    if not lock.acquire(timeout=-1 if wait_seconds is None else wait_seconds):
         _checkin(conversation_id)
         logger.warning(
             "conversation_run_busy",
@@ -83,7 +84,7 @@ def _held(conversation_id: int, wait_seconds: float, detail: str) -> Iterator[No
 
 
 @contextmanager
-def conversation_run_lock(conversation_id: int, *, wait_seconds: float) -> Iterator[None]:
+def conversation_run_lock(conversation_id: int, *, wait_seconds: float | None) -> Iterator[None]:
     """Hold this conversation's run lock, or raise 409 if the wait runs out.
 
     A concurrent run on the same conversation blocks here until the holder

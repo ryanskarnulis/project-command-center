@@ -15,7 +15,6 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai import context_budget
-from app.ai import loop as loop_module
 from app.ai.loop import AgentLoop
 from app.ai.model_profile import (
     DEFAULT_NAME,
@@ -76,8 +75,8 @@ def test_gemma_profile_holds_the_shipped_numbers() -> None:
     assert gemma.source == "app/ai/profiles/gemma-4-12b.toml"
     assert dict(gemma.sampling) == {"temperature": 1.0, "top_p": 0.95, "top_k": 64}
     assert gemma.thinking_kwarg == "enable_thinking"
-    assert gemma.phase("turn").max_tokens == loop_module.DEFAULT_MAX_TOKENS == 2048
-    assert gemma.phase("narrator").max_tokens == loop_module.NARRATOR_MAX_TOKENS == 2048
+    assert gemma.phase("turn").max_tokens == 2048
+    assert gemma.phase("narrator").max_tokens == 2048
 
 
 @pytest.mark.skipif(_FLEET_PROFILE is None, reason="needs the ../agent-standard sibling")
@@ -178,6 +177,20 @@ def test_a_profile_sends_only_the_sampling_it_sets() -> None:
 def test_a_model_without_a_thinking_toggle_sends_no_template_kwargs() -> None:
     profile = parse_profile("plain", 'thinking_kwarg = ""\n', "test")
     assert "chat_template_kwargs" not in _sent(profile, enable_thinking=True)
+
+
+def test_a_thinking_turn_sends_the_profiles_effort_level() -> None:
+    profile = parse_profile(
+        "q",
+        'thinking_kwarg = "enable_thinking"\neffort_kwarg = "reasoning_effort"\n'
+        '[phases.turn]\nthinking = true\neffort = "xhigh"\n',
+        "test",
+    )
+    assert _sent(profile, enable_thinking=True)["chat_template_kwargs"] == {
+        "enable_thinking": True,
+        "reasoning_effort": "xhigh",
+    }
+    assert _sent(profile)["chat_template_kwargs"] == {"enable_thinking": False}
 
 
 def test_a_profile_names_its_own_thinking_key() -> None:
