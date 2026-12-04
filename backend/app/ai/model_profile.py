@@ -81,7 +81,7 @@ SPEC = ProfileSpec(
         TURN: PhaseSettings(max_tokens=DEFAULT_TURN_MAX_TOKENS),
         NARRATOR: PhaseSettings(max_tokens=DEFAULT_NARRATOR_MAX_TOKENS),
     },
-    phase_keys={TURN: ("temperature", "thinking")},
+    phase_keys={TURN: ("temperature", "thinking", "effort")},
     max_tokens_limit=context_budget.COMPLETION_RESERVE_TOKENS,
 )
 

@@ -410,7 +410,7 @@ def post_message(
     _get_or_404(reader, conversation_id)
     actor = resolve_actor(x_agent_actor)
     budget = get_settings().agent_run_budget_seconds
-    deadline = time.monotonic() + budget
+    deadline = None if budget is None else time.monotonic() + budget
 
     with conversation_run_lock(conversation_id, wait_seconds=budget):
         # First statement on the write session, so BEGIN IMMEDIATE — and the

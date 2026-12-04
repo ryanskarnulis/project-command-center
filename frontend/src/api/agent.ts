@@ -7,12 +7,9 @@ import type {
 } from '../types/agent'
 import type { Heard } from '../voice/tts'
 
-// Posting a message runs the agent loop synchronously on the local GPU: warm
-// runs are seconds, but a cold model load is ~100 s before the first token.
-// This is the outermost ceiling and must stay above nginx (300 s) and the
-// backend run budget (240 s) so the backend always returns a real error first
-// rather than the browser aborting a still-valid run.
-const AGENT_RUN_TIMEOUT_MS = 330_000
+// Posting a message runs the agent loop synchronously on the local GPU, and
+// nothing limits how long that takes (2026-12-04): no browser abort.
+const AGENT_RUN_TIMEOUT_MS = null
 
 export async function listConversations(
   params: { limit?: number; offset?: number } = {},

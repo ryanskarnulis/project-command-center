@@ -20,6 +20,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.ai import context_budget
 from app.ai import loop as loop_module
 from app.ai import state_block
 from app.ai.loop import LOOP_ACTOR, PLANNER_PROMPT, AgentLoop, AgentRunFailed
@@ -364,7 +365,8 @@ def test_every_model_call_is_capped(tool_db: sessionmaker[Session]) -> None:
         loop_module.DEFAULT_MAX_TOKENS,
         loop_module.NARRATOR_MAX_TOKENS,
     ]
-    assert loop_module.DEFAULT_MAX_TOKENS == 2048
+    # The default cap is the most the context budget allows (2026-12-04).
+    assert loop_module.DEFAULT_MAX_TOKENS == context_budget.COMPLETION_RESERVE_TOKENS
     # The narrator's cap is never above an explicit turn cap.
     assert [request["max_tokens"] for request in provider_capped.requests] == [64, 64]
 

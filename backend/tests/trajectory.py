@@ -55,6 +55,7 @@ from sqlalchemy import Engine, create_engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.config import get_settings
 from app.ai import loop as loop_module
 from app.ai import clarification, run_record
 from app.ai.loop import AgentLoop, AgentRunFailed, AgentRunResult, resolve_actor
@@ -811,6 +812,11 @@ class Harness:
             self._stack.enter_context(mock.patch.object(registry, "call_tool", self._call_tool))
             self._stack.enter_context(mock.patch.object(loop_module, "time", self.clock))
             self._stack.enter_context(mock.patch.object(routes_agent, "time", self.clock))
+            # The shipped run has no budget (2026-12-04); the walk sets one so its
+            # `deadline` fault has a deadline to pass.
+            self._stack.enter_context(
+                mock.patch.object(get_settings(), "agent_run_budget_seconds", 240.0)
+            )
             event.listen(self.engine, "before_cursor_execute", self._maybe_fail_statement)
             self._stack.callback(
                 event.remove, self.engine, "before_cursor_execute", self._maybe_fail_statement

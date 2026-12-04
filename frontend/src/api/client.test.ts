@@ -91,6 +91,24 @@ describe('apiClient', () => {
     )
   })
 
+  it('waits with no deadline when timeoutMs is null', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = hangingFetch()
+      vi.stubGlobal('fetch', fetchMock)
+      let settled = false
+      void apiClient('/api/agent', { timeoutMs: null }).then(
+        () => (settled = true),
+        () => (settled = true),
+      )
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000)
+      expect(settled).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // #260: `fetch` resolves at the headers, so the deadline and the caller's
   // abort have to survive past that boundary and cover the body read too.
   it('times out when the body stalls after the headers arrive', async () => {

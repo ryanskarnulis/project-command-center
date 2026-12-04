@@ -55,7 +55,7 @@ from app.ai.agentkit.chat import (
     tool_result_message as tool_result_message,
 )
 from app.ai.context_capture import CallStamp, ContextCapture, context_capture_from_settings
-from app.ai.model_profile import ModelProfile, load_profile
+from app.ai.model_profile import TURN, ModelProfile, load_profile
 from app.config import get_settings
 
 logger = structlog.get_logger(__name__)
@@ -109,7 +109,7 @@ class LlamaCppProvider:
         base_url: str,
         model: str,
         *,
-        timeout_seconds: float = 300.0,
+        timeout_seconds: float | None = None,
         client: httpx.Client | None = None,
         capture: ContextCapture | None = None,
         profile: ModelProfile | None = None,
@@ -123,13 +123,15 @@ class LlamaCppProvider:
         # llama-swap's root: ``/upstream/<model>/apply-template`` hangs off it,
         # not off the OpenAI ``/v1`` prefix.
         self._root = self._base_url.removesuffix("/v1")
-        # One generous read timeout rather than a special-cased first request:
-        # a cold load through llama-swap is ~100 s before the first byte
-        # (docs/agent-design.md, "Runtime"), and warm calls never get near it.
+        # No read timeout unless one is passed (2026-12-04: no time limit on a
+        # model); the connect phase stays short so a dead server fails fast.
+        connect = (
+            _CONNECT_TIMEOUT_SECONDS
+            if timeout_seconds is None
+            else min(_CONNECT_TIMEOUT_SECONDS, timeout_seconds)
+        )
         self._client = client or httpx.Client(
-            timeout=httpx.Timeout(
-                timeout_seconds, connect=min(_CONNECT_TIMEOUT_SECONDS, timeout_seconds)
-            )
+            timeout=httpx.Timeout(timeout_seconds, connect=connect)
         )
 
     def close(self) -> None:
@@ -347,7 +349,13 @@ class LlamaCppProvider:
             payload["temperature"] = temperature
         kwarg = self._profile.thinking_kwarg
         if kwarg is not None:
-            payload["chat_template_kwargs"] = {kwarg: enable_thinking}
+            template_kwargs: dict[str, Any] = {kwarg: enable_thinking}
+            # Only the turn thinks, so a thinking call sends the turn's level
+            # under the template's own key (Qwen4: `reasoning_effort`).
+            effort = self._profile.phase(TURN).effort
+            if enable_thinking and effort is not None and self._profile.effort_kwarg:
+                template_kwargs[self._profile.effort_kwarg] = effort
+            payload["chat_template_kwargs"] = template_kwargs
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
         if self._seed is not None:

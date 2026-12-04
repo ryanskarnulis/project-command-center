@@ -23,7 +23,8 @@ const BASE_URL =
 const DEFAULT_TIMEOUT_MS = 30_000
 
 export interface ApiOptions extends RequestInit {
-  timeoutMs?: number
+  /** `null`: no deadline, the request waits as long as the backend takes. */
+  timeoutMs?: number | null
 }
 
 function abortError(signal: AbortSignal): Error {
@@ -76,10 +77,13 @@ export async function apiClient<T = unknown>(
   const callerSignal = init.signal ?? null
   const controller = new AbortController()
   let timedOut = false
-  const timer = setTimeout(() => {
-    timedOut = true
-    controller.abort()
-  }, timeoutMs)
+  const timer =
+    timeoutMs === null
+      ? undefined
+      : setTimeout(() => {
+          timedOut = true
+          controller.abort()
+        }, timeoutMs)
   const onCallerAbort = (): void => {
     controller.abort(callerSignal?.reason)
   }
@@ -110,7 +114,7 @@ export async function apiClient<T = unknown>(
     // ApiError even if the deadline expired on its way out.
     if (e instanceof ApiError) throw e
     // Only the deadline maps to ApiTimeoutError; a caller abort stays an abort.
-    if (timedOut && !callerSignal?.aborted) {
+    if (timedOut && timeoutMs !== null && !callerSignal?.aborted) {
       throw new ApiTimeoutError(timeoutMs)
     }
     throw e

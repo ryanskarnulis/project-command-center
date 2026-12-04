@@ -1,0 +1,18 @@
+# qwen4-35b-a3b-nothink: Qwen4-35B-A3B with thinking off, the comparison arm
+# for qwen4-35b-a3b (same weights; ../llama-swap/config.yaml's entry of this
+# name serves Qwen4's non-thinking sampling, presence_penalty 1.5 included).
+# max_tokens is the most the context budget allows.
+thinking_kwarg = "enable_thinking"
+effort_kwarg = "reasoning_effort"
+
+# Qwen4's published non-thinking sampling.
+[sampling]
+temperature = 0.7
+top_p = 0.8
+top_k = 20
+
+[phases.turn]
+max_tokens = 77973
+
+[phases.narrator]
+max_tokens = 77973
