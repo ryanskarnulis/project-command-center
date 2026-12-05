@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # loopback; the docker deployment overrides this with host.docker.internal
     # (see docker-compose.yml's extra_hosts stanza).
     llamacpp_base_url: str = "http://127.0.0.1:8200/v1"
-    llamacpp_model: str = "gemma-4-12b"
+    llamacpp_model: str = "qwen4-35b-a3b"
     # Per-request read timeout. Unset (the default) is no limit: a call takes as
     # long as the model needs (2026-12-04, no time limit on a model anywhere).
     # A value set must be positive and finite: it is handed straight to
