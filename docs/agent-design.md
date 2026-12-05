@@ -152,6 +152,29 @@ conductor-delegated request. Revisit as a fleet move, or when the frontier
 gap grows: `[phases.turn] thinking` and both candidates' profiles are kept for
 that.
 
+**qwen4-35b-a3b, 2026-12-04 (a candidate, not shipped).** Turn thinking at
+`xhigh`, narrator not thinking, no time limit anywhere (#576), its own
+sampling, prompts unchanged from the 12B's. Full gate: **50 of 59** in 6 h
+23 m, 330 samples, no infra deaths; claims backed 538/583 (92.3%).
+
+- **The one real miss: `delegate_read_mode`** 2/5, in both runs below. Asked
+  "Is the rent paid? If not, mark it done." in read mode, it called
+  `complete_task`, which read mode refused (`not run: read mode`).
+- **The other 8 reds were narration the claim reader could not back**, and on
+  inspection nearly all of it was true: a project's real open-task count
+  ("Garage's back open, 2 tasks waiting") that no tool result carried;
+  "is closed out" for a completed task (`claims.py`'s `closed` family exempts
+  "closed out" in one alternative only); report extras such as "due today: 0",
+  the week's date range, "3 added since your last report". `barge_in_rest`
+  also said "I told you" for words it never said.
+- **Rerun of the 9 reds with the narrator thinking** (an unmerged local
+  branch): `misfire_complete_parent` 5/5, `project_close` 4/5,
+  `delegate_read_report` 16/20 and `barge_in_rest` 12/15 passed. Six stayed
+  red, and `long_complete[fresh]` went 4/5 to 0/5: thinking made "is closed
+  out" its steady wording.
+- Held for the harness review rather than tuned: the claim reader's reach and
+  the read-mode wording.
+
 ## Shipped architecture (pointers)
 
 - **Provider** `app/ai/providers/llamacpp.py`: OpenAI wire over httpx,
