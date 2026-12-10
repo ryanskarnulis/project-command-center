@@ -14,14 +14,17 @@ import asyncio
 import json
 import time
 from collections.abc import Generator
+from datetime import date
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.ai import speech as speech_module
 from app.ai.speech import (
     STT_PROMPT,
     VOCABULARY,
+    speakable,
     speech_client_from_settings,
 )
 from app.ai.speech_client import (
@@ -141,6 +144,37 @@ def test_speak_uses_the_dedicated_tts_client_when_given() -> None:
     assert stt_server.requests == []
     assert speech.transcribe(b"opus-bytes") == "add a task to buy milk tomorrow"
     assert len(tts_server.requests) == 1  # STT never touches the TTS client
+
+
+# --- spoken dates (#543) ------------------------------------------------------
+#
+# Kokoro reads "2026-11-22" as digits and "minus" (conductor#228). The reply
+# text keeps the date as written; only what is sent to the voice changes. The
+# rendering is the fleet client's (tests/test_speakable_dates.py); PCC's part
+# is wiring it into VOCABULARY with its own today.
+
+
+class _Nov20(date):
+    @classmethod
+    def today(cls) -> _Nov20:
+        return cls(2026, 11, 20)
+
+
+def test_a_written_date_is_spoken_as_month_and_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(speech_module, "date", _Nov20)
+    said = speakable('Moved "Fix the fence" to be due 2026-11-22.')
+    assert said == 'Moved "Fix the fence" to be due November 22nd.'
+    assert speakable("due 2027-01-05") == "due January 5th, 2027"
+    assert speakable("ref 2026-13-40") == "ref 2026-13-40"
+
+
+def test_the_voice_is_sent_the_spoken_form(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(speech_module, "date", _Nov20)
+    server = FakeSpeechServer()
+    speech = SpeechClient(vocabulary=VOCABULARY, client=server.client(), tts_client=server.client())
+    speech.speak("Due 2026-11-22.")
+    (request,) = server.requests
+    assert json.loads(request.read())["input"] == "Due November 22nd."
 
 
 # --- typed errors -------------------------------------------------------------

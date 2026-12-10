@@ -3,13 +3,20 @@
 The client itself — the OpenAI-audio wire calls, typed errors, factory — is
 the vendored ``speech_client`` (canonical in ``../speech/client/python/``, per
 the fleet voice contract ``../agent-standard/voice.md``). This module holds
-what is PCC's own: the whisper prompt, bundled as ``VOCABULARY``, and the
-settings-driven factory.
+what is PCC's own: the whisper prompt and its spoken-date rendering, bundled as
+``VOCABULARY``, and the settings-driven factory.
 """
 
 from __future__ import annotations
 
-from app.ai.speech_client import SpeechClient, Vocabulary, create_speech_client
+from datetime import date
+
+from app.ai.speech_client import (
+    SpeechClient,
+    Vocabulary,
+    create_speech_client,
+    speakable_dates,
+)
 from app.config import get_settings
 
 # Whisper conditions on this prompt as if it preceded the audio, biasing
@@ -24,7 +31,17 @@ STT_PROMPT = (
 )
 
 
-VOCABULARY = Vocabulary(stt_prompt=STT_PROMPT)
+def speakable(text: str) -> str:
+    """A reply as it should be said (#543): the fleet client's
+    ``speakable_dates``, so "due 2026-11-22" is "due November 22nd", not
+    digits and "minus". The year is said only when it isn't this one; "this
+    one" is PCC's own ``date.today()``, as its due dates are. Only the audio
+    copy changes: ``SpeechClient.speak`` applies it, and the reply text, the
+    model's history and the trace keep the date as written."""
+    return speakable_dates(text, today=date.today())
+
+
+VOCABULARY = Vocabulary(stt_prompt=STT_PROMPT, speakable=speakable)
 
 
 def speech_client_from_settings() -> SpeechClient | None:
