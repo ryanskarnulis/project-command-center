@@ -628,7 +628,8 @@ sampling, prompts unchanged from the 12B's. Full gate: **50 of 59** in 6 h
   carry the tool trajectory + stop_reason; the user turn commits before the
   loop runs. `POST /api/agent/conversations/{id}/messages` is the one
   model-calling endpoint, synchronous by decision (SSE only if the wait feels
-  bad).
+  bad). A thread a delegate opened is `delegated` (#582): off PCC's list, and
+  only a delegate may post to it, so its confirm cards can't be bypassed.
 - **Barge-in** (#561): the page's voice client reports how much of a spoken
   reply played before the user talked over it (`heard`: played/total ms and
   UTF-16 character offsets, optional on a message, never sent by a delegate).

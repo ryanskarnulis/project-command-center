@@ -589,3 +589,77 @@ def test_search_fts_migration_backfills_syncs_and_downgrades(tmp_path: Path) -> 
     finally:
         engine.dispose()
     assert _alembic(db_path, "upgrade", "head").returncode == 0
+
+
+def test_delegated_migration_backfills_threads_only_a_delegate_leaves(tmp_path: Path) -> None:
+    """``conversations.delegated`` (#582) is set on a thread with a keyed user
+    turn or a delegate handoff, trashed ones too, and on nothing else."""
+    db_path = tmp_path / "delegated.db"
+    assert _alembic(db_path, "upgrade", "c4a91e7d52b3").returncode == 0
+
+    handoff = (
+        "PCC's record of this run (built by the app from its tool results; nothing "
+        "else is known):\n- list_tasks: 2 tasks"
+    )
+    threads: dict[int, tuple[str | None, list[tuple[str, str, str | None]]]] = {
+        # id: (deleted_at, [(role, content, idempotency_key)])
+        1: (None, [("user", "what's due?", None), ("assistant", "Two things.", None)]),
+        2: (None, [("user", "what's due?", "k-1"), ("assistant", handoff, None)]),
+        3: ("2026-11-01", [("user", "what's due?", None), ("assistant", handoff, None)]),
+        4: (None, []),
+        # The person quoting the handoff is not one.
+        5: (None, [("user", handoff, None), ("assistant", "That's a record.", None)]),
+    }
+    engine = create_engine(f"sqlite:///{db_path}")
+    try:
+        with engine.begin() as conn:
+            for thread_id, (deleted_at, turns) in threads.items():
+                conn.execute(
+                    text(
+                        "INSERT INTO conversations (id, title, deleted_at, created_at, "
+                        "updated_at) VALUES (:id, NULL, :deleted, CURRENT_TIMESTAMP, "
+                        "CURRENT_TIMESTAMP)"
+                    ),
+                    {"id": thread_id, "deleted": deleted_at},
+                )
+                for role, content, key in turns:
+                    conn.execute(
+                        text(
+                            "INSERT INTO conversation_messages (conversation_id, role, "
+                            "content, idempotency_key, created_at, updated_at) VALUES "
+                            "(:thread, :role, :content, :key, CURRENT_TIMESTAMP, "
+                            "CURRENT_TIMESTAMP)"
+                        ),
+                        {"thread": thread_id, "role": role, "content": content, "key": key},
+                    )
+
+        result = _alembic(db_path, "upgrade", "head")
+        assert result.returncode == 0, result.stderr
+        with engine.begin() as conn:
+            marked = conn.execute(text("SELECT id, delegated FROM conversations")).all()
+            # A new row defaults to the person's.
+            conn.execute(
+                text(
+                    "INSERT INTO conversations (id, created_at, updated_at) "
+                    "VALUES (6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                )
+            )
+            fresh = conn.execute(
+                text("SELECT delegated FROM conversations WHERE id = 6")
+            ).scalar_one()
+
+        downgraded = _alembic(db_path, "downgrade", "c4a91e7d52b3")
+        assert downgraded.returncode == 0, downgraded.stderr
+        columns = {column["name"] for column in inspect(engine).get_columns("conversations")}
+    finally:
+        engine.dispose()
+
+    assert {thread_id: delegated for thread_id, delegated in marked} == {
+        1: 0,
+        2: 1,
+        3: 1,
+        4: 0,
+        5: 0,
+    }
+    assert fresh == 0
+    assert "delegated" not in columns
