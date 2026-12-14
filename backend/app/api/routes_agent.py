@@ -113,9 +113,16 @@ def list_conversations(
     status_code=status.HTTP_201_CREATED,
 )
 def create_conversation(
-    data: ConversationCreate, db: Session = Depends(get_db_write)
+    data: ConversationCreate,
+    db: Session = Depends(get_db_write),
+    x_agent_actor: str | None = Header(default=None),
 ) -> Conversation:
-    conversation = conversations_service.create_conversation(db, title=data.title)
+    """A new thread. One a delegate caller opens (a recognized
+    ``X-Agent-Actor``) is ``delegated`` (#582): left out of the list, and
+    only a delegate may post to it."""
+    conversation = conversations_service.create_conversation(
+        db, title=data.title, actor=resolve_actor(x_agent_actor)
+    )
     db.commit()
     db.refresh(conversation)
     logger.info("conversation_created", conversation_id=conversation.id)
@@ -130,6 +137,9 @@ def get_conversation(
     db: Session = Depends(get_db),
 ) -> ConversationDetail:
     """One bounded page of a conversation, newest ``limit`` messages by default.
+
+    A delegate's thread (#582) reads here too, from anyone: it is left out of
+    the list and refuses a person's post, but reading it changes nothing.
 
     ``before_id`` pages backwards (older than that message id). Message ids are
     monotonic and messages immutable, so pages never duplicate or skip a turn
@@ -312,6 +322,15 @@ def _assistant_read(
     return read.model_copy(update=confirmation.wire(pendings)) if pendings else read
 
 
+def _delegated_refused() -> JSONResponse:
+    """A post to a delegate's thread from anyone but a delegate: 409, nothing
+    stored or run (#582). The words are for the person."""
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={"detail": conversations_service.DELEGATED_THREAD_REFUSAL},
+    )
+
+
 def _confirm_refused(kind: str, detail: str | None = None) -> JSONResponse:
     """A ``Confirm-Token`` that can't be honoured: 409, nothing ran (#503).
     A stale one says what changed, in words for the person (#551)."""
@@ -401,14 +420,23 @@ def post_message(
     re-issues the call asks again in its place. PCC's own chat is never
     gated.
 
+    **A delegate's thread** (#582). A thread a delegate opened takes posts
+    only from a delegate: anyone else gets a 409 in words for the person,
+    before a key replays or a token is redeemed, so opening conductor's
+    thread in PCC's chat can't run a gated call past its confirmation.
+
     **Trace joins** (#517). A delegate caller's ``X-Agent-Turn`` and
     ``X-Agent-Hop`` (conductor's turn and hop ids) are bound on the run's log
     lines and written on its trace record and context captures, so a delegated
     write joins conductor's trace by id. A value that isn't an id is dropped,
     never refused: diagnostics never cost a request.
     """
-    _get_or_404(reader, conversation_id)
     actor = resolve_actor(x_agent_actor)
+    try:
+        # ``delegated`` is set once, at creation: checked before the wait.
+        conversations_service.check_can_post(_get_or_404(reader, conversation_id), actor)
+    except conversations_service.DelegatedThreadError:
+        return _delegated_refused()
     budget = get_settings().agent_run_budget_seconds
     deadline = None if budget is None else time.monotonic() + budget
 
@@ -453,6 +481,7 @@ def post_message(
             idempotency_key,
             context=_context_of(data),
             mode=data.mode,
+            actor=actor,
         )
         db.commit()
 
@@ -512,7 +541,7 @@ def _run_confirmed(
     """The answer to a redeemed ``Confirm-Token``: exactly the armed call,
     once, no model turn. The reply is the code-built record of that call."""
     user_message = conversations_service.append_user_message(
-        db, conversation, content, idempotency_key
+        db, conversation, content, idempotency_key, actor=actor
     )
     # Commit first: the tool takes its own write session (see above).
     db.commit()

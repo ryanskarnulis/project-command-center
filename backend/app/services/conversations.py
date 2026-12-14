@@ -4,6 +4,10 @@ The only write path for ``conversations`` / ``conversation_messages`` (routes
 and any future tool are peers calling in here). Messages are immutable once
 appended; soft delete is conversation-level only. The loop itself lives in
 ``app/ai/loop.py`` — this module persists what it consumed and produced.
+
+A thread a delegate caller opens (conductor's, #582) is marked ``delegated``:
+PCC's chat list leaves it out, and only a delegate may post to it, because a
+confirm card waiting there is gated on the delegate's run and nowhere else.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.ai import context_budget
-from app.ai.loop import AgentRunResult
+from app.ai.loop import DELEGATE_ACTORS, AgentRunResult
 from app.db.models import Conversation, ConversationMessage, ConversationRole, utcnow
 from app.services import activity
 from app.services.common import active, deleted, restore, soft_delete
@@ -28,9 +32,32 @@ logger = structlog.get_logger(__name__)
 # boundary where one exists.
 MAX_DERIVED_TITLE_LENGTH = 60
 
+# What a person is told when they post to a delegate's thread (#582).
+DELEGATED_THREAD_REFUSAL = (
+    "Conductor opened this thread for one of its asks, so only conductor can "
+    "reply in it. Answer through conductor, or start a new chat here."
+)
+
+
+class DelegatedThreadError(ValueError):
+    """A post to a delegate's thread by anyone but a delegate (#582)."""
+
+    def __init__(self) -> None:
+        super().__init__(DELEGATED_THREAD_REFUSAL)
+
+
+def check_can_post(conversation: Conversation, actor: str | None) -> None:
+    """Refuse a post to a delegate's thread unless ``actor`` is a delegate.
+
+    A person's own threads take posts from anyone, as before."""
+    if conversation.delegated and actor not in DELEGATE_ACTORS:
+        raise DelegatedThreadError()
+
 
 def list_conversations(db: Session, *, limit: int = 50, offset: int = 0) -> Sequence[Conversation]:
     """A window of active conversations, most recently touched first.
+
+    PCC's own chat list: a delegate's threads (#582) are left out.
 
     The ordering is total (``updated_at`` desc, then ``id`` desc), so
     successive ``offset`` windows over an unchanged list have no duplicates
@@ -41,6 +68,7 @@ def list_conversations(db: Session, *, limit: int = 50, offset: int = 0) -> Sequ
     return (
         db.execute(
             active(Conversation)
+            .where(Conversation.delegated.is_(False))
             .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
             .limit(limit)
             .offset(offset)
@@ -63,19 +91,29 @@ def get_deleted_conversation(db: Session, conversation_id: int) -> Conversation 
     ).scalar_one_or_none()
 
 
-def create_conversation(db: Session, *, title: str | None = None) -> Conversation:
-    conversation = Conversation(title=title)
+def create_conversation(
+    db: Session, *, title: str | None = None, actor: str | None = None
+) -> Conversation:
+    """A new thread; a delegate ``actor`` (#582) opens it ``delegated`` and
+    is stamped on its audit row. Any other actor opens a person's thread."""
+    delegate = actor if actor in DELEGATE_ACTORS else None
+    conversation = Conversation(title=title, delegated=delegate is not None)
     db.add(conversation)
     db.flush()
     db.refresh(conversation)
-    activity.record_event(
-        db,
-        project_id=None,
-        entity_type="conversation",
-        entity_id=conversation.id,
-        action="created",
-        summary=(f'Conversation "{title}" started' if title else "Conversation started"),
-    )
+    token = activity.current_actor.set(delegate) if delegate is not None else None
+    try:
+        activity.record_event(
+            db,
+            project_id=None,
+            entity_type="conversation",
+            entity_id=conversation.id,
+            action="created",
+            summary=(f'Conversation "{title}" started' if title else "Conversation started"),
+        )
+    finally:
+        if token is not None:
+            activity.current_actor.reset(token)
     return conversation
 
 
@@ -253,11 +291,14 @@ def append_user_message(
     *,
     context: dict[str, Any] | None = None,
     mode: str | None = None,
+    actor: str | None = None,
 ) -> ConversationMessage:
     """Store one user turn; an untitled conversation is titled from it.
 
     ``context`` and ``mode`` are a delegate-api v1.2 caller's (#527), kept
-    with the turn for audit."""
+    with the turn for audit. ``actor`` is who posts: on a delegate's thread
+    anyone but a delegate raises :class:`DelegatedThreadError` (#582)."""
+    check_can_post(conversation, actor)
     if conversation.title is None:
         conversation.title = _derive_title(content)
     message = ConversationMessage(
