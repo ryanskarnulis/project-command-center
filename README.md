@@ -228,7 +228,9 @@ Key decisions:
   `activity_events` remains the audit source of truth for what changed. A
   user turn may carry the delegate's `idempotency_key` (indexed with its
   conversation), and a v1.2 caller's `context` and `mode` for audit. An
-  assistant turn may carry a delegate read's `answer`.
+  assistant turn may carry a delegate read's `answer`. A conversation a
+  delegate opened is `delegated` (#582); threads from before that column are
+  marked when they hold a keyed user turn or a delegate handoff.
 - **`tasks` read-path indexes** back the hot list/read queries: `deleted_at`
   (active-task list, search, and the trash `deleted_at IS NOT NULL` scan) plus
   single `project_id`, `parent_task_id`, `recurrence_id`, plus the partial unique
@@ -613,6 +615,14 @@ ones (recorded `not_run`) unless the words say done, finished or completed
 (#550, `app/ai/done_guard.py`). Tokens live in the process, so a restart
 means asking again. PCC's own chat is never gated, so it has nothing to
 approve: there, trash is the undo.
+
+A thread a delegate opens (`POST …/conversations` with a recognized
+`X-Agent-Actor`) is `delegated` (#582). PCC's conversation list leaves it out,
+and a post to it from anyone but a delegate is a 409 whose `detail` is for the
+person, refused before a key replays or a token is redeemed. Otherwise PCC's
+chat, given the thread's URL, would run a waiting question's call ungated.
+It still reads by id, and delete, restore, rename and cancel work as on any
+thread.
 
 Runs on one conversation are serialized: a second message that arrives mid-run
 waits for the first to finish (so it sees the reply in history) or gets a 409.

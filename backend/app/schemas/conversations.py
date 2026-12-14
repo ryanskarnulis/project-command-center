@@ -47,6 +47,8 @@ class ConversationRead(BaseModel):
     created_at: UTCDateTime
     # Touched on every appended message — the conversation list's recency order.
     updated_at: UTCDateTime
+    # Opened by a delegate caller (#582): only a delegate may post to it.
+    delegated: bool = False
 
 
 # Delegate-api v1.2 (#527): at most this many refs and facts ride a message.

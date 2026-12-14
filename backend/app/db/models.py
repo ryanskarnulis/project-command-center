@@ -402,6 +402,7 @@ class Conversation(Base, TimestampMixin, SoftDeleteMixin):
 
     Soft delete is conversation-level only: messages are immutable children
     that ride along with their conversation (no per-message delete).
+    ``delegated`` marks a thread a delegate caller opened (#582).
     ``updated_at`` is touched on every appended message so the conversation
     list can order by recency.
     """
@@ -411,6 +412,10 @@ class Conversation(Base, TimestampMixin, SoftDeleteMixin):
     id: Mapped[int] = mapped_column(primary_key=True)
     # Auto-derived from the first user message when not provided explicitly.
     title: Mapped[str | None] = mapped_column(default=None)
+    # Opened by a delegate caller (conductor) for its asks (#582): left out of
+    # PCC's chat list, and only a delegate may post to it, so a confirm card
+    # waiting there can't be run past the gate from PCC's chat.
+    delegated: Mapped[bool] = mapped_column(default=False, server_default="0")
 
     messages: Mapped[list[ConversationMessage]] = relationship(
         back_populates="conversation", order_by="ConversationMessage.id"
