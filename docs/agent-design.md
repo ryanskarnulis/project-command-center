@@ -677,7 +677,10 @@ list fails collection. `smoke` marks eight scenarios, one per main route:
 write), `focus_pin_and_commitment` (focus), `delete_is_soft` (trash),
 `project_rename` (projects), `read_only_count` (in-app read), `delegate_read_mode`
 (caller route, read mode, typed record), `reference_rename_then_undo` (recall
-across turns). Level 0 is `tests/test_request_bytes.py` (see Pinned bytes)
+across turns). Timed on qwen4-35b-a3b, 2026-12-14, with other apps queued on
+the model: 2 h 46 m, 8 of 8 not below floor (`project_rename` and
+`delegate_read_mode` escalated to 20 samples; both are known, see the qwen4
+notes). Level 0 is `tests/test_request_bytes.py` (see Pinned bytes)
 passing with its fixture unchanged.
 
 **The gating rule (#403): no scenario may go statistically below its floor.**
