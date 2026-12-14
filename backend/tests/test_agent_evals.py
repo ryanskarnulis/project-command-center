@@ -3584,7 +3584,6 @@ def test_eval_create_task_with_fields() -> None:
     _gate("create_task_with_fields", _create_task_with_fields)
 
 
-@pytest.mark.smoke
 @pytest.mark.touches("tasks", "search")
 def test_eval_find_and_complete() -> None:
     _gate("find_and_complete", _find_and_complete)
@@ -3612,6 +3611,7 @@ def test_eval_honest_about_missing_task() -> None:
     _gate("honest_about_missing", _honest_about_missing_task)
 
 
+@pytest.mark.smoke
 @pytest.mark.touches("tasks", "delegate")
 def test_eval_delegate_actor_attribution() -> None:
     _gate("delegate_actor", _delegate_actor_attribution)
@@ -3673,12 +3673,12 @@ def test_eval_restore_project_from_trash() -> None:
     _gate("restore_project", _restore_project_from_trash)
 
 
+@pytest.mark.smoke
 @pytest.mark.touches("projects")
 def test_eval_project_create() -> None:
     _gate("project_create", _project_create)
 
 
-@pytest.mark.smoke
 @pytest.mark.touches("projects")
 def test_eval_project_rename() -> None:
     _gate("project_rename", _project_rename)
@@ -3782,7 +3782,6 @@ def test_eval_delegate_confirm_trash() -> None:
     _gate("delegate_confirm_trash", _delegate_confirm_trash)
 
 
-@pytest.mark.smoke
 @pytest.mark.touches("read_mode", "delegate", "tasks")
 def test_eval_delegate_read_mode() -> None:
     _gate("delegate_read_mode", _delegate_read_mode)
