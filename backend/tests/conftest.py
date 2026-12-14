@@ -20,6 +20,39 @@ from app.main import app
 TEST_DATABASE_URL = "sqlite:///:memory:"
 
 
+# Live-eval scenario tags (docs/agent-design.md, "Eval scope"). A scenario says
+# ``@pytest.mark.touches("trash", ...)``; ``-m`` cannot read marker arguments,
+# so each path also becomes a ``touches_<path>`` marker: ``-m touches_trash``.
+TOUCH_PATHS = (
+    "tasks",
+    "projects",
+    "focus",
+    "dependencies",
+    "recurrence",
+    "trash",
+    "search",
+    "dates",
+    "recall",
+    "delegate",
+    "read_mode",
+    "speech",
+)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    for path in TOUCH_PATHS:
+        config.addinivalue_line("markers", f"touches_{path}: scenario covers the {path} path")
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        for mark in item.iter_markers("touches"):
+            for path in mark.args:
+                if path not in TOUCH_PATHS:
+                    raise pytest.UsageError(f"{item.nodeid}: unknown touches path {path!r}")
+                item.add_marker(getattr(pytest.mark, f"touches_{path}"))
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _no_trash_retention_loop() -> Generator[None, None, None]:
     # Every ``TestClient(app)`` runs the lifespan, which would start the trash

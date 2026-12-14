@@ -667,6 +667,19 @@ Opt-in; scripted scenarios through the full loop + registry against the real
 runtime, a fresh DB per sample. Asserts trajectory *shape* + DB end-state +
 audit invariants, never exact sequences (temp 1.0).
 
+**Scope (agent-standard `eval-scope.md`).** Every scenario carries
+`@pytest.mark.touches(...)` naming the paths it covers (tasks, projects, focus,
+dependencies, recurrence, trash, search, dates, recall, delegate, read_mode,
+speech); `tests/conftest.py` turns each into a `touches_<path>` marker, so a
+Level 1 run is one `-m`: `-m "touches_trash or smoke"`. A path outside that
+list fails collection. `smoke` marks eight scenarios, one per main route:
+`create_task_with_fields` (task write), `find_and_complete` (search then
+write), `focus_pin_and_commitment` (focus), `delete_is_soft` (trash),
+`project_rename` (projects), `read_only_count` (in-app read), `delegate_read_mode`
+(caller route, read mode, typed record), `reference_rename_then_undo` (recall
+across turns). Level 0 is `tests/test_request_bytes.py` (see Pinned bytes)
+passing with its fixture unchanged.
+
 **The gating rule (#403): no scenario may go statistically below its floor.**
 Every scenario's floor is 0.8. A scenario is sampled in blocks of
 `PCC_AGENT_EVALS_RUNS` (default 5) and judged by `tests/evalstats.py` (pure,
