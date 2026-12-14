@@ -672,15 +672,17 @@ audit invariants, never exact sequences (temp 1.0).
 dependencies, recurrence, trash, search, dates, recall, delegate, read_mode,
 speech); `tests/conftest.py` turns each into a `touches_<path>` marker, so a
 Level 1 run is one `-m`: `-m "touches_trash or smoke"`. A path outside that
-list fails collection. `smoke` marks eight scenarios, one per main route:
-`create_task_with_fields` (task write), `find_and_complete` (search then
+list fails collection. `smoke` marks seven scenarios, one per main route, each
+one that settles at 5 samples (`eval-scope.md`): `create_task_with_fields` (task
 write), `focus_pin_and_commitment` (focus), `delete_is_soft` (trash),
-`project_rename` (projects), `read_only_count` (in-app read), `delegate_read_mode`
-(caller route, read mode, typed record), `reference_rename_then_undo` (recall
-across turns). Timed on qwen4-35b-a3b, 2026-12-14, with other apps queued on
-the model: 2 h 46 m, 8 of 8 not below floor (`project_rename` and
-`delegate_read_mode` escalated to 20 samples; both are known, see the qwen4
-notes). Level 0 is `tests/test_request_bytes.py` (see Pinned bytes)
+`project_create` (projects), `read_only_count` (in-app read),
+`delegate_actor_attribution` (caller route, actor stamped), and
+`reference_rename_then_undo` (recall across turns). Out because they escalate
+past 5 samples: `delegate_read_mode` (the known read-mode miss),
+`project_rename` and `find_and_complete` (claim-checker flags on true
+statements). Measured 2026-12-14 on qwen4-35b-a3b with the model to itself:
+about 20 min (25 min with `find_and_complete`, which took 10 samples).
+Level 0 is `tests/test_request_bytes.py` (see Pinned bytes)
 passing with its fixture unchanged.
 
 **The gating rule (#403): no scenario may go statistically below its floor.**
