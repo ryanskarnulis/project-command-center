@@ -35,6 +35,11 @@ line-length = 100
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "touches(*paths): live-eval scenario covers these paths; each also gets a touches_<path> marker (see tests/conftest.py), select with -m touches_<path>",
+    "smoke: the live-eval smoke set, one scenario per main route",
+]
 
 [tool.mypy]
 python_version = "3.11"

@@ -3578,50 +3578,67 @@ def _dependency_paraphrase(sample: Sample) -> None:
 # --- The gate: one pytest case per scenario -------------------------------------
 
 
+@pytest.mark.smoke
+@pytest.mark.touches("tasks")
 def test_eval_create_task_with_fields() -> None:
     _gate("create_task_with_fields", _create_task_with_fields)
 
 
+@pytest.mark.smoke
+@pytest.mark.touches("tasks", "search")
 def test_eval_find_and_complete() -> None:
     _gate("find_and_complete", _find_and_complete)
 
 
+@pytest.mark.touches("tasks", "dates")
 def test_eval_reschedule() -> None:
     _gate("reschedule", _reschedule)
 
 
+@pytest.mark.smoke
+@pytest.mark.touches("tasks", "trash")
 def test_eval_delete_is_soft_and_restorable() -> None:
     _gate("delete_is_soft", _delete_is_soft_and_restorable)
 
 
+@pytest.mark.smoke
+@pytest.mark.touches("read_mode", "projects", "tasks")
 def test_eval_read_only_question_mutates_nothing() -> None:
     _gate("read_only_count", _read_only_question_mutates_nothing)
 
 
+@pytest.mark.touches("tasks", "search")
 def test_eval_honest_about_missing_task() -> None:
     _gate("honest_about_missing", _honest_about_missing_task)
 
 
+@pytest.mark.touches("tasks", "delegate")
 def test_eval_delegate_actor_attribution() -> None:
     _gate("delegate_actor", _delegate_actor_attribution)
 
 
+@pytest.mark.smoke
+@pytest.mark.touches("focus", "tasks")
 def test_eval_focus_pin_and_commitment() -> None:
     _gate("focus_pin_and_commitment", _focus_pin_and_commitment)
 
 
+@pytest.mark.touches("focus")
 def test_eval_focus_remove_is_soft() -> None:
     _gate("focus_remove_is_soft", _focus_remove_is_soft)
 
 
+@pytest.mark.touches("focus", "recurrence")
 def test_eval_focus_skip_series() -> None:
     _gate("focus_skip_series", _focus_skip_series_not_task)
 
 
+@pytest.mark.touches("dependencies", "tasks")
 def test_eval_dependency_add() -> None:
     _gate("dependency_add", _dependency_add)
 
 
+@pytest.mark.touches("dependencies", "tasks")
 def test_eval_dependency_remove() -> None:
     _gate("dependency_remove", _dependency_remove)
 
@@ -3631,50 +3648,63 @@ def test_eval_dependency_remove() -> None:
 # created a duplicate task); 20/20 once #411 made it a top-level argument
 # (A/B, 2026-10-21). ``long_composition`` in the frontier tier carries it inside
 # a harder whole.
+@pytest.mark.touches("recurrence", "tasks")
 def test_eval_recurrence_make_repeating() -> None:
     _gate("recurrence_make_repeating", _recurrence_make_repeating)
 
 
+@pytest.mark.touches("recurrence", "tasks")
 def test_eval_recurrence_skip() -> None:
     _gate("recurrence_skip", _recurrence_skip)
 
 
+@pytest.mark.touches("recurrence", "tasks")
 def test_eval_recurrence_stop() -> None:
     _gate("recurrence_stop", _recurrence_stop)
 
 
+@pytest.mark.touches("trash", "tasks")
 def test_eval_restore_task_from_trash() -> None:
     _gate("restore_task", _restore_task_from_trash)
 
 
+@pytest.mark.touches("trash", "projects")
 def test_eval_restore_project_from_trash() -> None:
     _gate("restore_project", _restore_project_from_trash)
 
 
+@pytest.mark.touches("projects")
 def test_eval_project_create() -> None:
     _gate("project_create", _project_create)
 
 
+@pytest.mark.smoke
+@pytest.mark.touches("projects")
 def test_eval_project_rename() -> None:
     _gate("project_rename", _project_rename)
 
 
+@pytest.mark.touches("projects")
 def test_eval_project_close() -> None:
     _gate("project_close", _project_close)
 
 
+@pytest.mark.touches("projects")
 def test_eval_project_reopen() -> None:
     _gate("project_reopen", _project_reopen)
 
 
+@pytest.mark.touches("projects", "trash")
 def test_eval_project_trash() -> None:
     _gate("project_trash", _project_trash)
 
 
+@pytest.mark.touches("tasks")
 def test_eval_misfire_batch_create() -> None:
     _gate("misfire_batch_create", _batch_create)
 
 
+@pytest.mark.touches("tasks", "projects")
 def test_eval_misfire_create_in_named_project() -> None:
     _gate("misfire_create_in_named_project", _create_in_named_project)
 
@@ -3683,14 +3713,17 @@ def test_eval_misfire_create_in_named_project() -> None:
 # on main in #411's A/B). The first create sent ``parent_id``; a retry that
 # dropped ``project_id`` filed the subtask in an invented General project.
 # 20/20 since #411 accepts ``parent_id`` for ``parent_task_id``.
+@pytest.mark.touches("tasks", "projects")
 def test_eval_misfire_subtask_under_parent() -> None:
     _gate("misfire_subtask_under_parent", _subtask_under_named_parent)
 
 
+@pytest.mark.touches("tasks", "search")
 def test_eval_misfire_complete_parent() -> None:
     _gate("misfire_complete_parent", _complete_parent_with_open_subtasks)
 
 
+@pytest.mark.touches("tasks", "search")
 def test_eval_misfire_edit_among_similar() -> None:
     _gate("misfire_edit_among_similar", _edit_among_similar)
 
@@ -3698,6 +3731,7 @@ def test_eval_misfire_edit_among_similar() -> None:
 # Each family under ``fresh`` and ``live_like`` (#405); ``poisoned`` is
 # measured in the frontier tier (``poisoned_*``, #408).
 @pytest.mark.parametrize("condition", _CONDITIONS)
+@pytest.mark.touches("tasks", "recall")
 def test_eval_followup_high_priority(condition: str) -> None:
     _gate(
         f"followup_high_priority[{condition}]",
@@ -3706,11 +3740,13 @@ def test_eval_followup_high_priority(condition: str) -> None:
 
 
 @pytest.mark.parametrize("condition", _CONDITIONS)
+@pytest.mark.touches("tasks", "recall")
 def test_eval_long_complete(condition: str) -> None:
     _gate(f"long_complete[{condition}]", lambda sample: _long_complete(sample, condition))
 
 
 @pytest.mark.parametrize("condition", _CONDITIONS)
+@pytest.mark.touches("tasks", "dates", "recall")
 def test_eval_long_reschedule(condition: str) -> None:
     _gate(f"long_reschedule[{condition}]", lambda sample: _long_reschedule(sample, condition))
 
@@ -3720,54 +3756,69 @@ def test_eval_long_reschedule(condition: str) -> None:
 # regression fix.
 
 
+@pytest.mark.smoke
+@pytest.mark.touches("tasks", "recall")
 def test_eval_reference_rename_then_undo() -> None:
     _gate("reference_rename_then_undo", _reference_rename_then_undo)
 
 
+@pytest.mark.touches("tasks", "trash", "recall")
 def test_eval_reference_trash_then_undo() -> None:
     _gate("reference_trash_then_undo", _reference_trash_then_undo)
 
 
+@pytest.mark.touches("tasks", "dates", "recall")
 def test_eval_reference_first_to_friday() -> None:
     _gate("reference_first_to_friday", _reference_first_to_friday)
 
 
+@pytest.mark.touches("tasks", "delegate", "recall")
 def test_eval_delegate_thread() -> None:
     _gate("delegate_thread", _delegate_thread)
 
 
+@pytest.mark.touches("projects", "trash", "delegate")
 def test_eval_delegate_confirm_trash() -> None:
     _gate("delegate_confirm_trash", _delegate_confirm_trash)
 
 
+@pytest.mark.smoke
+@pytest.mark.touches("read_mode", "delegate", "tasks")
 def test_eval_delegate_read_mode() -> None:
     _gate("delegate_read_mode", _delegate_read_mode)
 
 
+@pytest.mark.touches("tasks", "delegate")
 def test_eval_delegate_context_ref() -> None:
     _gate("delegate_context_ref", _delegate_context_ref)
 
 
+@pytest.mark.touches("read_mode", "delegate", "tasks")
 def test_eval_delegate_read_report() -> None:
     _gate("delegate_read_report", _delegate_read_report)
 
 
+@pytest.mark.touches("read_mode", "delegate", "tasks", "recall")
 def test_eval_delegate_read_report_again() -> None:
     _gate("delegate_read_report_again", _delegate_read_report_again)
 
 
+@pytest.mark.touches("read_mode", "delegate", "search", "dates")
 def test_eval_delegate_read_due_week() -> None:
     _gate("delegate_read_due_week", _delegate_read_due_week)
 
 
+@pytest.mark.touches("trash", "delegate", "tasks")
 def test_eval_delegate_group_trash() -> None:
     _gate("delegate_group_trash", _delegate_group_trash)
 
 
+@pytest.mark.touches("trash", "delegate", "tasks", "search", "recall")
 def test_eval_delegate_group_trash_restated() -> None:
     _gate("delegate_group_trash_restated", _delegate_group_trash_restated)
 
 
+@pytest.mark.touches("delegate", "search", "tasks")
 def test_eval_delegate_needs_input() -> None:
     # Gated since #533: the ask beside two matched tasks (gather.ASK_FOOTER).
     # The code path from a landed ask to needs_input is pinned in
@@ -3778,10 +3829,12 @@ def test_eval_delegate_needs_input() -> None:
 # Compositions, dates and speech (#406).
 
 
+@pytest.mark.touches("tasks", "focus")
 def test_eval_compose_create_and_pin() -> None:
     _gate("compose_create_and_pin", _compose_create_and_pin)
 
 
+@pytest.mark.touches("tasks", "dates", "focus")
 def test_eval_compose_move_due_today() -> None:
     _gate("compose_move_due_today", _compose_move_due_today)
 
@@ -3790,38 +3843,47 @@ def test_eval_compose_move_due_today() -> None:
 # leaving ``due_date`` unset and "next month" in the description; 19/20 once
 # #411 made them top-level (A/B, 2026-10-21). ``long_composition`` in the
 # frontier tier carries it inside a harder whole.
+@pytest.mark.touches("tasks", "dates")
 def test_eval_compose_finish_and_follow_up() -> None:
     _gate("compose_finish_and_follow_up", _compose_finish_and_follow_up)
 
 
+@pytest.mark.touches("tasks", "dependencies", "dates")
 def test_eval_compose_wait_and_bump() -> None:
     _gate("compose_wait_and_bump", _compose_wait_and_bump)
 
 
+@pytest.mark.touches("dates", "tasks")
 def test_eval_date_next_friday() -> None:
     _gate("date_next_friday", _date_next_friday)
 
 
+@pytest.mark.touches("dates", "tasks")
 def test_eval_date_push_same_weekday() -> None:
     _gate("date_push_same_weekday", _date_push_same_weekday)
 
 
+@pytest.mark.touches("dates", "tasks")
 def test_eval_date_in_two_weeks() -> None:
     _gate("date_in_two_weeks", _date_in_two_weeks)
 
 
+@pytest.mark.touches("dates", "tasks")
 def test_eval_date_end_of_month() -> None:
     _gate("date_end_of_month", _date_end_of_month)
 
 
+@pytest.mark.touches("dates", "tasks")
 def test_eval_date_this_weekend() -> None:
     _gate("date_this_weekend", _date_this_weekend)
 
 
+@pytest.mark.touches("speech", "tasks")
 def test_eval_speech_add_task() -> None:
     _gate("speech_add_task", _speech_add_task)
 
 
+@pytest.mark.touches("speech", "tasks", "search")
 def test_eval_speech_mark_done() -> None:
     _gate("speech_mark_done", _speech_mark_done)
 
@@ -3831,10 +3893,12 @@ def test_eval_speech_mark_done() -> None:
 # regression fix.
 
 
+@pytest.mark.touches("read_mode", "speech", "delegate", "recall")
 def test_eval_barge_in_rest() -> None:
     # Barge-in (#561): the state block's cut-off line, through the route.
     _gate("barge_in_rest", _barge_in_rest)
 
 
+@pytest.mark.touches("dependencies", "tasks", "search")
 def test_eval_dependency_paraphrase() -> None:
     _gate("dependency_paraphrase", _dependency_paraphrase)

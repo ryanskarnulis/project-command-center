@@ -39,10 +39,14 @@ architecture; the backlog is GitHub issues (`gh issue list`).
 - **Git:** never commit to `main`. Branch → PR → squash-merge on green CI
   (`gh pr checks --watch`, then `gh pr merge --squash`). Run `./test.sh`
   before pushing.
-- **Eval gate:** prompt/model/loop changes run the opt-in harness
-  (`PCC_AGENT_EVALS=1 pytest tests/test_agent_evals.py -v -s`); no scenario
-  may go statistically below its floor (0.8, one-sided Wilson bound, block
-  sampling, infra retried not scored — `docs/agent-design.md`).
+- **Eval gate:** run only what the change can reach
+  (`../agent-standard/eval-scope.md`; the PR states its level). Level 0
+  (nothing the model is sent changes): `pytest tests/test_request_bytes.py`
+  passes unchanged, no live run. Level 1: `PCC_AGENT_EVALS=1 pytest
+  tests/test_agent_evals.py -m "touches_<path> or smoke" -v -s`. Smoke alone:
+  `-m smoke`. Levels 2-3: the full suite. No scenario may go statistically
+  below its floor (0.8, one-sided Wilson bound, block sampling, infra retried
+  not scored; `docs/agent-design.md`).
 - **Ask before adding a dependency.**
 - **Backlog = GitHub issues** (`gh issue list`). File follow-up work as an
   issue, never in a markdown file; PRs close issues with `Closes #N`. One
