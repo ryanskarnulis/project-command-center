@@ -804,9 +804,8 @@ the window is permanently deleted on the first boot of a build that has it.
 The dashboard is published only on loopback (`http://127.0.0.1:8100`) and the
 docker bridge (`172.17.0.1`, set `DOCKER_BRIDGE_IP` to override), where
 conductor reads it via `host.docker.internal`. Other devices reach it through
-the workspace gateway's https name (`tasks.$HOMELAB_DOMAIN`). `FRONTEND_PORT`
-sets the port; 8100 is PCC's slot in the workspace port registry — see
-`../gateway/README.md`. **The dashboard is unauthenticated**, so anything that
+the workspace gateway's https name (`tasks.$HOMELAB_DOMAIN`). The port is
+8100, PCC's slot in the workspace port registry — see `../gateway/README.md`. **The dashboard is unauthenticated**, so anything that
 can reach the published port has full read/write access to your projects and
 tasks: never bind it to `0.0.0.0`.
 

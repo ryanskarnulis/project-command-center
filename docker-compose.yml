@@ -78,9 +78,11 @@ services:
     # host.docker.internal, which a loopback-only bind refuses. Same convention
     # as chess and music. Port 8100 sits in the PCC 8100-8199 block; see
     # ../gateway/README.md.
+    # Port 8100 is fixed: app.yaml's upstream (127.0.0.1:8100) must match it,
+    # or the gateway and conductor's calls stop reaching this container.
     ports:
-      - "127.0.0.1:${FRONTEND_PORT:-8100}:80"
-      - "${DOCKER_BRIDGE_IP:-172.17.0.1}:${FRONTEND_PORT:-8100}:80"
+      - "127.0.0.1:8100:80"
+      - "${DOCKER_BRIDGE_IP:-172.17.0.1}:8100:80"
     networks:
       - appnet
 
