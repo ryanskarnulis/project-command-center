@@ -173,7 +173,7 @@ result in the PR body:
 
 ```bash
 git -C ~/deploy/project-command-center status --porcelain   # stricter deploy gates
-grep -E 'DOCKER_BRIDGE_IP|FRONTEND_PORT' ~/deploy/project-command-center/.env
+grep -E 'DOCKER_BRIDGE_IP' ~/deploy/project-command-center/.env
 ```
 
 ## 8. Clean up and report
